@@ -35,18 +35,18 @@
 </section>
 
 <section class="panel" aria-labelledby="optionsTitle">
-<div class="panel-head"><span class="panel-num">02</span><div><h2 id="optionsTitle">设置服务条件</h2><p>选择服务类型与默认年限，匹配后仍可逐行调整</p></div></div>
+<div class="panel-head"><span class="panel-num">02</span><div><h2 id="optionsTitle">设置服务条件</h2><p>AMS 自动匹配；PrimeCare 手动搜索并添加服务 SKU</p></div></div>
 <div class="controls">
  <div class="field"><label for="serviceType">服务类型</label><select id="serviceType"><option value="ams">AMS – Extended Warranty</option><option value="primecare">Partner PrimeCare</option></select></div>
  <div class="field"><label for="defaultTerm">默认服务期限</label><select id="defaultTerm"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
 </div>
-<div class="hint" id="termHint">每个产品会显示可用服务 SKU，也可逐行更改期限。</div>
+<div class="hint" id="termHint">AMS 根据产品匹配；PrimeCare 在读取 Devis 后手动添加。</div>
 <div class="actions"><button id="scanBtn" type="button">读取 Devis 并匹配服务</button><button class="secondary" id="resetBtn" type="button">重置</button></div>
 <div id="status" class="status" role="status" aria-live="polite"></div>
 </section>
 
 <section class="panel hide" id="resultPanel" aria-labelledby="resultTitle">
-<div class="panel-head"><span class="panel-num">03</span><div><div class="result-head"><h2 id="resultTitle">核对匹配结果</h2><span class="tag" id="countTag">0 项</span></div><p>逐行确认服务 SKU、数量与价格</p></div></div>
+<div class="panel-head"><span class="panel-num">03</span><div><div class="result-head"><h2 id="resultTitle">核对匹配结果</h2><span class="tag" id="countTag">0 项</span></div><p>逐行确认或手动添加服务 SKU、数量与价格</p></div></div>
 <p class="small muted" id="resultIntro">可在服务 SKU 下拉框中切换可用期限；价格会随 SKU 自动更新。</p>
 <div class="tablebox"><table><thead id="resultHead"></thead><tbody id="resultBody"></tbody></table></div>
 <div class="actions">
