@@ -103,7 +103,7 @@ export async function ready() {
         document.querySelector('.private').textContent='Upsell 专用账号';
         location.hash='upsell-board';
       }
-      showDashboard(); return;
+      document.getElementById('devis-link').hidden=!canDeleteRecords; showDashboard(); return;
     }
   } catch { /* A cached session can be recovered by signing in again. */ }
   showLogin();
