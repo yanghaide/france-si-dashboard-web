@@ -178,6 +178,11 @@ function refreshResult(){
  document.querySelectorAll(".remove-row").forEach(el=>el.addEventListener("click",e=>{matches.splice(+e.target.dataset.i,1);refreshResult()}));
 }
 function runMatch(){
+ if($("serviceType").value==="primecare"){
+  matches=[];refreshResult();
+  status("PrimeCare 已读取 Devis，请从下方搜索服务 SKU，手动添加并调整年限与数量。");
+  return;
+ }
  const term=+$("defaultTerm").value;
  matches=products.map(p=>makeMatch(p,term)).filter(Boolean);
  refreshResult();
@@ -186,20 +191,22 @@ function runMatch(){
 }
 $("serviceType").addEventListener("change",()=>{
  $("defaultTerm").innerHTML=($("serviceType").value==="ams"?[1,2,3]:[2,3,4,5]).map(n=>`<option value="${n}">${n} 年</option>`).join("");
- $("termHint").textContent=$("serviceType").value==="ams"?"AMS 按原网页服务目录中的 models 精确匹配，不使用相似型号猜测。每行可单独切换 1/2/3 年。":"PrimeCare 按原网页服务目录中的 hostModels 匹配；仅使用目录中明确列出的主机型号或型号族前缀，不做宽泛相似匹配。每行可单独切换 2/3/4/5 年。";
+ $("termHint").textContent=$("serviceType").value==="ams"?"AMS 根据 Devis 产品型号自动匹配，可逐行调整 1/2/3 年。":"PrimeCare 不自动匹配 Devis 产品。读取 Devis 后，请搜索服务 SKU 手动添加，并选择 2/3/4/5 年。";
+ $("scanBtn").textContent=$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis，手动添加 PrimeCare";
+ matches=[];$("resultPanel").classList.add("hide");
 });
 $("scanBtn").addEventListener("click",async()=>{
  try{
   if(!window.ExcelJS)throw new Error("ExcelJS 加载失败，请联网刷新网页后重试。");
   const df=$("devisFile").files[0];if(!df)throw new Error("请上传客户 Devis。");
-  status("正在读取 Devis，并使用数据库价格表匹配…");
+  status($("serviceType").value==="ams"?"正在读取 Devis，并使用数据库价格表匹配…":"正在读取 Devis，准备手动添加 PrimeCare…");
   devisWb=new ExcelJS.Workbook();
   devisFileBuffer=await df.arrayBuffer();
   await devisWb.xlsx.load(devisFileBuffer);currentDevisName=df.name;
   if(!priceRows.length)throw new Error("请先上传价格表 Excel 到数据库。");
   const ws=getSheet(devisWb,"Devis");if(!ws)throw new Error("客户文件中没有名为 Devis 的工作表。");
   devisHeaderRow=findDevisHeader(ws);products=readDevisProducts(ws,devisHeaderRow);
-  if(!products.length)throw new Error("Devis 中没有读取到产品行（需要型号和产品 PN 两列都有内容）。");
+  if(!products.length&&$("serviceType").value==="ams")throw new Error("Devis 中没有读取到产品行（需要型号和产品 PN 两列都有内容）。");
   runMatch();
  }catch(e){status(e.message||String(e),true)}
 });
