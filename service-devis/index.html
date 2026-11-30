@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>服务 Devis 生成器 · Yealink</title>
+<meta name="description" content="从客户 Devis 匹配 Yealink AMS 和 Partner PrimeCare 服务，导出包含原有工作表的报价文件。">
+<script src="./vendor/exceljs.min.js"></script>
+<script src="./vendor/jszip.min.js"></script>
+<link rel="stylesheet" href="./service-devis.css"></head>
+<body>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>Service Devis</span></a><a class="back" href="/">返回 SI 看板</a></div></header>
+<main class="wrap">
+<section class="hero" aria-labelledby="pageTitle">
+<span class="eyebrow">Yealink France · Service quoting</span>
+<h1 id="pageTitle">服务 Devis 生成器</h1>
+<p>上传客户 Devis，匹配 AMS 或 Partner PrimeCare 服务，核对报价后导出包含原有工作表的 Excel 文件。</p>
+<div class="hero-chips"><span>AMS Extended Warranty</span><span>Partner PrimeCare</span><span>原 Devis 保留</span></div>
+</section>
+<div class="steps" aria-label="生成步骤"><div class="step"><b>1</b>上传客户 Devis</div><div class="step"><b>2</b>选择服务并匹配</div><div class="step"><b>3</b>核对并导出 Excel</div></div>
+
+<section class="panel" aria-labelledby="uploadTitle">
+<div class="panel-head"><span class="panel-num">01</span><div><h2 id="uploadTitle">上传客户 Devis</h2><p>选择包含「Devis」工作表的 Sidev Excel 文件</p></div></div>
+<div class="grid">
+ <div class="upload"><label for="devisFile">客户 Devis / Sidev 模板</label><input id="devisFile" type="file" accept=".xlsx,.xlsm"><div class="hint">支持 .xlsx、.xlsm；页面自动读取「Devis」工作表。</div></div>
+ <div class="note"><strong>上传前确认</strong><ul><li>产品型号与 PN 已填写在 Devis 中</li><li>服务价格已内置，无需另传价格表</li><li>导出时保留现有工作表与公式</li></ul></div>
+</div>
+</section>
+
+<section class="panel" aria-labelledby="optionsTitle">
+<div class="panel-head"><span class="panel-num">02</span><div><h2 id="optionsTitle">设置服务条件</h2><p>选择服务类型与默认年限，匹配后仍可逐行调整</p></div></div>
+<div class="controls">
+ <div class="field"><label for="serviceType">服务类型</label><select id="serviceType"><option value="ams">AMS – Extended Warranty</option><option value="primecare">Partner PrimeCare</option></select></div>
+ <div class="field"><label for="defaultTerm">默认服务期限</label><select id="defaultTerm"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
+</div>
+<div class="hint" id="termHint">每个产品会显示可用服务 SKU，也可逐行更改期限。</div>
+<div class="actions"><button id="scanBtn" type="button">读取 Devis 并匹配服务</button><button class="secondary" id="resetBtn" type="button">重置</button></div>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+</section>
+
+<section class="panel hide" id="resultPanel" aria-labelledby="resultTitle">
+<div class="panel-head"><span class="panel-num">03</span><div><div class="result-head"><h2 id="resultTitle">核对匹配结果</h2><span class="tag" id="countTag">0 项</span></div><p>逐行确认服务 SKU、数量与价格</p></div></div>
+<p class="small muted" id="resultIntro">可在服务 SKU 下拉框中切换可用期限；价格会随 SKU 自动更新。</p>
+<div class="tablebox"><table><thead id="resultHead"></thead><tbody id="resultBody"></tbody></table></div>
+<div class="actions">
+ <div class="search-wrap"><input class="search-input" id="serviceSearch" type="search" list="serviceNameOptions" placeholder="搜索服务产品名称（价格表第一列）" autocomplete="off" aria-label="搜索服务产品名称"><datalist id="serviceNameOptions"></datalist></div>
+ <button id="addRowBtn" class="secondary" type="button">＋ 添加搜索结果</button>
+ <button id="exportBtn" class="export" type="button">添加服务并导出 Excel</button>
+</div>
+<div class="hint">仅显示有服务 SKU 的产品。可删除、添加或重复添加服务行。导出时在原 Devis 最后一条记录后空两行追加服务报价，不创建新工作表。</div>
+</section>
+<p class="footer">YEALINK · Service Devis Generator</p>
+</main>
+<script src="./service-devis.js"></script></body></html>
