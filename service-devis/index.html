@@ -9,7 +9,8 @@
 <link rel="stylesheet" href="./service-devis.css"></head>
 <body>
 <header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>Service Devis</span></a><a class="back" href="/">返回 SI 看板</a></div></header>
-<main class="wrap">
+<p id="accessError" class="status error" hidden style="max-width:900px;margin:30px auto">正在验证访问权限…</p>
+<main class="wrap" hidden>
 <section class="hero" aria-labelledby="pageTitle">
 <span class="eyebrow">Yealink France · Service quoting</span>
 <h1 id="pageTitle">服务 Devis 生成器</h1>
@@ -18,11 +19,17 @@
 </section>
 <div class="steps" aria-label="生成步骤"><div class="step"><b>1</b>上传客户 Devis</div><div class="step"><b>2</b>选择服务并匹配</div><div class="step"><b>3</b>核对并导出 Excel</div></div>
 
+<section class="panel" aria-labelledby="priceTitle">
+<div class="panel-head"><span class="panel-num">价格</span><div><h2 id="priceTitle">数据库价格表</h2><p>当前文件：<strong id="priceName">正在读取…</strong></p></div></div>
+<div class="controls"><div class="field"><label for="priceFile">上传 AMS / PrimeCare 价格表 Excel</label><input id="priceFile" type="file" accept=".xlsx,.xlsm"><div class="hint">数据库只保留一份价格表；删除后才可上传新文件。</div></div></div>
+<div class="actions"><button id="uploadPriceBtn" type="button">上传到数据库</button><button id="deletePriceBtn" class="secondary" type="button" disabled>删除当前价格表</button></div>
+</section>
+
 <section class="panel" aria-labelledby="uploadTitle">
 <div class="panel-head"><span class="panel-num">01</span><div><h2 id="uploadTitle">上传客户 Devis</h2><p>选择包含「Devis」工作表的 Sidev Excel 文件</p></div></div>
 <div class="grid">
  <div class="upload"><label for="devisFile">客户 Devis / Sidev 模板</label><input id="devisFile" type="file" accept=".xlsx,.xlsm"><div class="hint">支持 .xlsx、.xlsm；页面自动读取「Devis」工作表。</div></div>
- <div class="note"><strong>上传前确认</strong><ul><li>产品型号与 PN 已填写在 Devis 中</li><li>服务价格已内置，无需另传价格表</li><li>导出时保留现有工作表与公式</li></ul></div>
+ <div class="note"><strong>上传前确认</strong><ul><li>产品型号与 PN 已填写在 Devis 中</li><li>价格表已上传到数据库</li><li>导出时保留现有工作表与公式</li></ul></div>
 </div>
 </section>
 
