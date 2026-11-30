@@ -24,24 +24,30 @@ async function refreshPricing(){
  $("deletePriceBtn").disabled=!data.filename;
  if(!data.filename){matches=[];$("resultPanel").classList.add("hide")}
 }
+const priceStatus=(message,error=false)=>{const el=$("priceStatus");el.textContent=message;el.className="status"+(error?" error":"")};
 async function initOwner(){
- try{await refreshPricing();document.querySelector("main").hidden=false;status(priceRows.length?"价格表已从数据库加载。":"请先上传价格表 Excel。")}
+ try{await refreshPricing();document.querySelector("main").hidden=false;priceStatus(priceRows.length?"价格表已从数据库加载。":"请先选择并上传服务价格表 Excel。")}
  catch(e){$("accessError").textContent=e.message;$("accessError").hidden=false}
 }
 initOwner();
 $("uploadPriceBtn").addEventListener("click",async()=>{
- const f=$("priceFile").files[0];if(!f){status("请选择价格表 Excel。",true);return}
- if(f.size>12*1024*1024){status("Excel 文件过大，请使用小于 12 MB 的价格表。",true);return}
- try{status("正在读取价格表并保存到数据库…");const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());
- const ams=getSheet(wb,"AMS"),prime=getSheet(wb,"PrimeCare");if(!ams||!prime)throw new Error("价格表需包含 AMS 和 PrimeCare 工作表。");
- const rows=[...readPriceSheet(ams,"AMS"),...readPriceSheet(prime,"PrimeCare")];if(!rows.length)throw new Error("价格表没有有效服务 SKU。");
- await ownerRequest("POST",{filename:f.name,rows});await refreshPricing();$("priceFile").value="";status("价格表已保存到数据库："+f.name)
- }catch(e){status(e.message||String(e),true)}
+ const f=$("priceFile").files[0];if(!f){priceStatus("请先选择服务价格表 Excel。",true);return}
+ if(f.size>12*1024*1024){priceStatus("Excel 文件过大，请使用小于 12 MB 的价格表。",true);return}
+ const button=$("uploadPriceBtn");button.disabled=true;
+ try{priceStatus("正在读取价格表…");const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());
+ const ams=wb.worksheets.find(ws=>findHeaderRow(ws,["name of ams","fob(usd)"]));
+ const prime=wb.worksheets.find(ws=>findHeaderRow(ws,["name of primecare","fob(usd)"]));
+ if(!ams&&!prime)throw new Error("没有找到服务价格表。请上传含有 Name of AMS 或 Name of PrimeCare 及 FOB(USD) 列的 Excel；普通 Devis/Pricelist 模板不能作为服务价格表。");
+ const rows=[...(ams?readPriceSheet(ams,"AMS"):[]),...(prime?readPriceSheet(prime,"PrimeCare"):[])];if(!rows.length)throw new Error("价格表没有有效服务 SKU，请检查产品名称中的年限和价格列。");
+ priceStatus(`已读取 ${rows.length} 个服务 SKU，正在保存到数据库…`);
+ await ownerRequest("POST",{filename:f.name,rows});await refreshPricing();$("priceFile").value="";priceStatus("已保存到数据库："+f.name+`（${rows.length} 个服务 SKU）`)
+ }catch(e){priceStatus(e.message||String(e),true)}
+ finally{button.disabled=!!$("priceName").textContent&&$("priceName").textContent!=="尚未上传价格表"}
 });
 $("deletePriceBtn").addEventListener("click",async()=>{
  if(!confirm("删除数据库中的当前价格表？删除后才能上传新的 Excel。"))return;
- try{await ownerRequest("DELETE");await refreshPricing();status("数据库中的价格表已删除，可以上传新的 Excel。")}
- catch(e){status(e.message||String(e),true)}
+ try{priceStatus("正在从数据库删除…");await ownerRequest("DELETE");await refreshPricing();priceStatus("数据库中的价格表已删除，可以上传新的 Excel。")}
+ catch(e){priceStatus(e.message||String(e),true)}
 });
 const status=(msg,error=false)=>{$("status").textContent=msg;$("status").className="status"+(error?" error":"")};
 const norm=v=>String(v??"").toUpperCase().replace(/[^A-Z0-9]/g,"");
