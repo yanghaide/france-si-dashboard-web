@@ -4,8 +4,6 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>服务 Devis 生成器 · Yealink</title>
 <meta name="description" content="从客户 Devis 匹配 Yealink AMS 和 Partner PrimeCare 服务，导出包含原有工作表的报价文件。">
-<script src="./vendor/exceljs.min.js"></script>
-<script src="./vendor/jszip.min.js"></script>
 <link rel="stylesheet" href="./service-devis.css"></head>
 <body>
 <header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>Service Devis</span></a><div style="display:flex;align-items:center;gap:12px"><a class="back" href="/">返回 SI 看板</a><button id="logout" type="button" style="background:transparent;color:white;border:1px solid #ffffff66;padding:7px 12px;font-size:14px">退出登录</button></div></div></header>
@@ -41,7 +39,7 @@
  <div class="field"><label for="defaultTerm">默认服务期限</label><select id="defaultTerm"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
 </div>
 <div class="hint" id="termHint">AMS 根据产品匹配；PrimeCare 在读取 Devis 后手动添加。</div>
-<div class="actions"><button id="scanBtn" type="button">读取 Devis 并匹配服务</button><button class="secondary" id="resetBtn" type="button">重置</button></div>
+<div class="actions"><button id="scanBtn" type="button" disabled>读取 Devis 并匹配服务</button><button class="secondary" id="resetBtn" type="button">重置</button></div>
 <div id="status" class="status" role="status" aria-live="polite"></div>
 </section>
 
@@ -58,4 +56,4 @@
 </section>
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
-<script src="./service-devis.js?v=20261201-price-name"></script></body></html>
+<script src="./service-devis.js?v=20261201-faster-entry"></script></body></html>
