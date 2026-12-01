@@ -61,6 +61,8 @@ function showLogin() { document.getElementById('login-screen').hidden = false; d
 function showDashboard() { document.getElementById('login-screen').hidden = true; document.getElementById('dashboard').hidden = false; }
 
 export async function ready() {
+  let finishLogin;
+  const loginCompleted=new Promise(resolve=>{finishLogin=resolve;});
   const form = document.getElementById('login-form');
   const error = document.getElementById('login-error');
   const email = document.getElementById('login-email');
@@ -87,7 +89,7 @@ export async function ready() {
   };
   const loginWithPassword=async value=>{
     const fresh=await authCall('token?grant_type=password',{email:email.value.trim().toLowerCase(),password:value});
-    fresh.expires_at=Date.now()/1000+fresh.expires_in;storeSession(fresh);form.hidden=true;setForm.hidden=true;progress.hidden=false;await enter(fresh);
+    fresh.expires_at=Date.now()/1000+fresh.expires_in;storeSession(fresh);form.hidden=true;setForm.hidden=true;progress.hidden=false;await enter(fresh);finishLogin();
   };
   form.addEventListener('submit',async event=>{
     event.preventDefault();error.textContent='';
@@ -130,5 +132,5 @@ export async function ready() {
     if(active){await enter(active);return;}
   } catch { /* Expired sessions can be recovered by signing in again. */ }
   progress.hidden=true;showLogin();form.hidden=false;
-  await new Promise(() => {});
+  await loginCompleted;
 }
