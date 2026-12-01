@@ -16,7 +16,7 @@ th{font-size:13px;color:#637a6a}td:first-child{font-weight:600;overflow-wrap:any
 td select{min-width:170px}.note{font-size:13px;margin:14px 0 0}.checks{display:flex;gap:11px;flex-wrap:wrap}.checks label{display:inline-flex;align-items:center;gap:6px;font-weight:500;margin:0;padding:9px 10px;border:1px solid #d8e7dc;border-radius:8px;white-space:nowrap}.checks input{width:auto;min-height:auto;margin:0}.state{font-size:12px;color:#567160;display:block;margin-top:5px}.status{min-height:22px;color:#176445;margin-top:14px}.status.error{color:#a4312b}
 @media(max-width:700px){.form{grid-template-columns:1fr}.wrap{margin:24px auto}.card{padding:18px}h1{font-size:25px}}
 </style></head><body>
-<header class="top"><a href="../">← 返回法国 SI 看板</a></header>
+<header class="top" style="display:flex;align-items:center;justify-content:space-between;gap:16px"><a href="../">← 返回法国 SI 看板</a><button id="logout" type="button" style="background:transparent;border:1px solid #ffffff66;padding:7px 12px;font-size:14px">退出登录</button></header>
 <main class="wrap"><h1>账号权限</h1><p>按邮箱管理访问范围。新账号使用首页的邮箱登录链接，首次登录后权限自动生效。</p>
 <section class="card"><h2>添加账号</h2><form id="add-form" class="form">
 <div><label for="email">登录邮箱</label><input id="email" type="email" autocomplete="email" required placeholder="name@example.com"></div>
@@ -75,5 +75,12 @@ function render(){
 }
 async function load(){try{rows=(await request()).accounts||[];render()}catch(e){message(e.message,true);$('accounts').replaceChildren()}}
 $('add-form').addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter,roles=checkedRoles($('new-roles'));if(!roles.length){message('请至少选择一项权限。',true);return}button.disabled=true;const email=$('email').value.trim().toLowerCase();try{await request('PUT',{email,roles});$('email').value='';message('已添加 '+email+'。首次登录时密码留空。');await load()}catch(err){message(err.message,true)}finally{button.disabled=false}});
+$('logout').addEventListener('click',async()=>{
+ let session;try{session=JSON.parse(localStorage.getItem(key)||'null')}catch{}
+ localStorage.removeItem(key);
+ if(session?.access_token)await fetch(config.url+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:config.key,Authorization:'Bearer '+session.access_token}}).catch(()=>{});
+ location.replace('../');
+});
+addEventListener('storage',event=>{if(event.key===key&&!event.newValue)location.replace('../')});
 load();
 </script></body></html>
