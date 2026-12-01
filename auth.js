@@ -49,7 +49,7 @@ export async function authorizedFetch(path, args = {}) {
   const headers = new Headers(args.headers);
   headers.set('Authorization', 'Bearer ' + current.access_token);
   headers.set('apikey', config.key);
-  const response = await regionalFetch(config.url + '/functions/v1/board' + path, { ...args, headers }, !args.method || args.method === 'GET');
+  const response = await fetch(config.url + '/functions/v1/board' + path, { ...args, headers });
   if (response.status === 401) {
     localStorage.removeItem(storageKey);
     showLogin();
