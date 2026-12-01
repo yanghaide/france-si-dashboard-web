@@ -19,7 +19,7 @@ async function ownerRequest(method="GET",body){
 }
 async function refreshPricing(){
  const data=await ownerRequest();priceRows=data.rows||[];
- $("priceName").textContent=data.filename||"尚未上传价格表";
+ $("priceName").textContent=$("visiblePriceName").textContent=data.filename||"尚未上传价格表";
  $("priceFile").disabled=!!data.filename;$("uploadPriceBtn").disabled=!!data.filename;
  $("deletePriceBtn").disabled=!data.filename;
  if(!data.filename){matches=[];$("resultPanel").classList.add("hide")}
