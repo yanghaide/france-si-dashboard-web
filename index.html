@@ -6,7 +6,11 @@
   <meta name="description" content="Yanghai 的法国 SI、项目和 KPI 看板">
   <title>法国中腰部SI推进看板</title>
   <link rel="stylesheet" href="./app.css">
-  <script src="./app.js?v=20261201-login-direct" type="module"></script>
+  <script type="module">
+    import { ready } from './auth.js?v=20261201-login-direct';
+    await ready();
+    await import('./app.js?v=20261201-after-login');
+  </script>
 </head>
 <body><section id="login-screen" class="login-screen"><div class="login-card">
 <h1>法国 SI 推进看板</h1>
