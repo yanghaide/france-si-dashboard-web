@@ -31,11 +31,8 @@ async function initOwner(){
   if(!session?.access_token){location.replace("../");return;}
   await refreshPricing();
   session=JSON.parse(localStorage.getItem("france-si-session")||"null");
-  const profileResponse=await fetch(API+"/auth/v1/user",{headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token}});
-  const profile=profileResponse.ok?await profileResponse.json():null;
-  const isGrace=profile?.email?.toLowerCase()==="grace.wan@yealink.com"&&!!profile.email_confirmed_at;
-  const response=isGrace?null:await fetch(API+"/functions/v1/board/api/session",{headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token}});
-  const scope=isGrace?"devis":response?.ok?(await response.json()).scope:null;
+  const response=await fetch(API+"/functions/v1/access-admin/resolve",{method:"POST",headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token}});
+  const scope=response.ok?(await response.json()).scope:null;
   if(scope!=="full"&&scope!=="devis")throw new Error("该账号无权访问 Devis 生成器。");
   if(scope==="devis"){document.querySelector(".panel[aria-labelledby=priceTitle]").hidden=true;document.querySelector(".back").hidden=true;}
   document.querySelector("main").hidden=false;
