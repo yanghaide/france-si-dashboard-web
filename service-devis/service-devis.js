@@ -665,7 +665,7 @@ async function buildWorkbookByXml(){
 async function buildNewQuoteWorkbook(){
  await loadLibrary("exceljs");
  if(!selectedProducts.length)throw new Error("请先添加产品。");
- const book=new ExcelJS.Workbook(),sheet=book.addWorksheet("Devis"),nfr=book.addWorksheet("NFR"),price=book.addWorksheet("Pricelist 260722");
+ const book=new ExcelJS.Workbook(),sheet=book.addWorksheet("Devis");
  sheet.views=[{state:"frozen",ySplit:11}];sheet.properties.defaultRowHeight=21;
  sheet.getCell("A1").value="No.Projet";sheet.getCell("D1").value="Niveau Client";
  sheet.getCell("F1").value="Gold";sheet.getCell("I1").value="Taux de change";sheet.getCell("J1").value=1.14;
@@ -690,20 +690,17 @@ async function buildNewQuoteWorkbook(){
   sheet.getCell(cell).font={bold:true,color:{argb:"FFFFFFFF"}};
   sheet.getCell(cell).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF126C4D"}};
  }
- nfr.getRow(11).values=[,...headers];
- price.getRow(1).values=[,"Model","Part Number","FOB (USD)","SMRP (EUR)","Prix Public (EUR)","Margin"];
  const rows=selectedProducts.concat($("quoteMode").value==="both"?matches.map(m=>({...m.selected,qty:m.qty,service:true})):[]);
  for(let i=0;i<rows.length;i++){
   const item=rows[i],r=12+i,fob=Number(item.fob),smrp=Number(item.smrp),msrp=Number(item.msrp);
   if(!Number.isFinite(fob)||fob<=0||!Number.isFinite(smrp)||smrp<=0||!Number.isFinite(msrp)||msrp<=0)
    throw new Error(`价格表中「${item.sku}」的 FOB、SMRP 或 Prix Public 缺失，请检查当前价格表。`);
-  price.getRow(i+2).values=[,item.sku,item.pn,fob,smrp,msrp,0];
   sheet.getCell("A"+r).value=item.sku;sheet.getCell("B"+r).value=item.pn;
   sheet.getCell("C"+r).value=Math.max(1,Math.floor(Number(item.qty)||1));
   const put=(column,formula,result)=>{sheet.getCell(column+r).value={formula,result:Number.isFinite(result)?result:0}};
-  put("D",`VLOOKUP(A${r},'Pricelist 260722'!B:F,3,0)`,fob);
-  put("E",`VLOOKUP(A${r},'Pricelist 260722'!B:F,4,0)`,smrp);
-  put("F",`VLOOKUP(A${r},'Pricelist 260722'!B:F,5,0)`,msrp);
+  sheet.getCell("D"+r).value=fob;
+  sheet.getCell("E"+r).value=smrp;
+  sheet.getCell("F"+r).value=msrp;
   if(item.service){
    sheet.getCell("G"+r).value=0;put("H",`G${r}/D${r}`,0);
    put("I",`D${r}-G${r}`,fob);put("J",`I${r}/1.14`,fob/1.14);
@@ -713,7 +710,7 @@ async function buildNewQuoteWorkbook(){
   }else{
    put("G",`($F$4+$F$6)*E${r}*1.14`,0);put("H",`G${r}/D${r}`,0);
    put("I",`D${r}-G${r}`,fob);put("J",`I${r}*1.02/1.14`,fob*1.02/1.14);
-   put("K",`VLOOKUP(A${r},'Pricelist 260722'!B:G,6,0)+5%-$F$2`,0.01);
+   put("K",`5%-$F$2`,0.01);
    put("M",`$F$2+$F$4+$F$6`,0.04);
    put("N",`E${r}*(1-M${r})`,smrp*0.96);
    put("L",`(F${r}-N${r})/F${r}`,(msrp-smrp*0.96)/msrp);
@@ -724,7 +721,6 @@ async function buildNewQuoteWorkbook(){
   if(item.service)sheet.getCell("A"+r).font={color:{argb:"FF126C4D"},bold:true};
  }
  for(let c=1;c<=14;c++)sheet.getColumn(c).width=c===1?22:c===12||c===13?24:19;
- price.getColumn(2).width=36;price.getColumn(3).width=25;
  book.calcProperties.fullCalcOnLoad=true;
  const buffer=await book.xlsx.writeBuffer();
  return new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
