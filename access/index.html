@@ -6,27 +6,27 @@
 body{margin:0}.top{background:#124d37;color:#fff;padding:18px max(24px,calc((100vw - 1080px)/2))}
 .top a{color:#fff;text-decoration:none;font-weight:650}.wrap{max-width:1080px;margin:40px auto;padding:0 24px}
 h1{font-size:30px;margin:0 0 9px}p{color:#557166;line-height:1.55}.card{background:white;border:1px solid #d8e7dc;border-radius:16px;padding:24px;margin:22px 0;box-shadow:0 6px 22px #1d503013}
-h2{font-size:19px;margin:0 0 18px}.form{display:grid;grid-template-columns:minmax(250px,1fr) 220px auto;gap:14px;align-items:end}
+h2{font-size:19px;margin:0 0 18px}.form{display:grid;grid-template-columns:minmax(230px,1fr) auto auto;gap:14px;align-items:end}
 label{display:block;font-weight:650;margin:0 0 8px}input,select,button{font:inherit;min-height:42px;border-radius:8px}
 input,select{width:100%;border:1px solid #bbcfc1;padding:9px 12px;background:#fff}
 button{cursor:pointer;border:0;background:#166e4c;color:white;padding:9px 17px;font-weight:650}
 button:disabled{opacity:.55;cursor:default}.secondary{background:#e9f1eb;color:#24543b}.danger{background:#fff2f1;color:#a23a30}
 .tablebox{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:14px 11px;border-bottom:1px solid #e6eee8}
 th{font-size:13px;color:#637a6a}td:first-child{font-weight:600;overflow-wrap:anywhere}.actions{display:flex;gap:7px;flex-wrap:wrap}
-td select{min-width:170px}.note{font-size:13px;margin:14px 0 0}.status{min-height:22px;color:#176445;margin-top:14px}.status.error{color:#a4312b}
+td select{min-width:170px}.note{font-size:13px;margin:14px 0 0}.checks{display:flex;gap:11px;flex-wrap:wrap}.checks label{display:inline-flex;align-items:center;gap:6px;font-weight:500;margin:0;padding:9px 10px;border:1px solid #d8e7dc;border-radius:8px;white-space:nowrap}.checks input{width:auto;min-height:auto;margin:0}.state{font-size:12px;color:#567160;display:block;margin-top:5px}.status{min-height:22px;color:#176445;margin-top:14px}.status.error{color:#a4312b}
 @media(max-width:700px){.form{grid-template-columns:1fr}.wrap{margin:24px auto}.card{padding:18px}h1{font-size:25px}}
 </style></head><body>
 <header class="top"><a href="../">← 返回法国 SI 看板</a></header>
 <main class="wrap"><h1>账号权限</h1><p>按邮箱管理访问范围。新账号使用首页的邮箱登录链接，首次登录后权限自动生效。</p>
 <section class="card"><h2>添加账号</h2><form id="add-form" class="form">
 <div><label for="email">登录邮箱</label><input id="email" type="email" autocomplete="email" required placeholder="name@example.com"></div>
-<div><label for="scope">访问范围</label><select id="scope"><option value="devis">仅 Devis 生成器</option><option value="upsell">仅 Upsell 看板</option><option value="full">完整看板</option></select></div>
-<button type="submit">添加权限</button></form><p class="note">完整看板可使用 Devis 生成器；只有负责人可以管理账号、修改价格表及删除受限记录。</p></section>
-<section class="card"><h2>已授权账号</h2><div class="tablebox"><table><thead><tr><th>邮箱</th><th>访问范围</th><th>操作</th></tr></thead><tbody id="accounts"><tr><td colspan="3">正在读取…</td></tr></tbody></table></div><p id="status" class="status" role="status" aria-live="polite"></p></section></main>
+<div><label>访问权限（可多选）</label><div class="checks" id="new-roles"><label><input type="checkbox" value="devis" checked>Devis 生成器</label><label><input type="checkbox" value="upsell">Upsell 看板</label><label><input type="checkbox" value="full">完整看板</label></div></div>
+<button type="submit">添加账号</button></form><p class="note">新账号首次登录时密码留空，再设置个人密码。完整看板包含 Devis 与 Upsell 功能；只有负责人能管理账号和价格表。</p></section>
+<section class="card"><h2>已授权账号</h2><div class="tablebox"><table><thead><tr><th>邮箱 / 状态</th><th>访问权限（可多选）</th><th>操作</th></tr></thead><tbody id="accounts"><tr><td colspan="3">正在读取…</td></tr></tbody></table></div><p id="status" class="status" role="status" aria-live="polite"></p></section></main>
 <script type="module">
 import {config} from '../config.js';
 const api=config.url+'/functions/v1/access-admin',key='france-si-session',owner='fanyanghai@gmail.com';
-const $=id=>document.getElementById(id),labels={devis:'仅 Devis 生成器',upsell:'仅 Upsell 看板',full:'完整看板'};
+const $=id=>document.getElementById(id),labels={devis:'Devis 生成器',upsell:'Upsell 看板',full:'完整看板'};
 let rows=[];
 function message(value,error=false){$('status').textContent=value;$('status').classList.toggle('error',error)}
 async function token(){
@@ -37,32 +37,43 @@ async function token(){
  if(!res.ok){localStorage.removeItem(key);location.replace('../');throw Error('请重新登录')}
  session=await res.json();session.expires_at=Date.now()/1000+session.expires_in;localStorage.setItem(key,JSON.stringify(session));return session.access_token;
 }
-async function request(method='GET',body){
- const res=await fetch(api,{method,headers:{apikey:config.key,Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+async function request(method='GET',body,path=''){
+ const res=await fetch(api+path,{method,headers:{apikey:config.key,Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.error||'权限操作失败');return data;
 }
+function roleControls(selected,locked=false){
+ const container=document.createElement('div');container.className='checks';
+ for(const [value,label] of Object.entries(labels)){
+  const wrapper=document.createElement('label'),input=document.createElement('input');
+  input.type='checkbox';input.value=value;input.checked=selected.includes(value);input.disabled=locked;
+  wrapper.append(input,document.createTextNode(label));container.append(wrapper);
+ }
+ return container;
+}
+const checkedRoles=container=>[...container.querySelectorAll('input:checked')].map(input=>input.value);
 function render(){
  const tbody=$('accounts');tbody.replaceChildren();
  for(const item of rows){
   const tr=document.createElement('tr'),email=document.createElement('td'),scopeCell=document.createElement('td'),action=document.createElement('td'),controls=document.createElement('div');
-  email.textContent=item.email;controls.className='actions';
-  const select=document.createElement('select');select.setAttribute('aria-label',item.email+' 的访问范围');
-  for(const [value,label] of Object.entries(labels)){const option=document.createElement('option');option.value=value;option.textContent=label;select.append(option)}
-  select.value=item.scope;select.disabled=item.email===owner;scopeCell.append(select);
-  if(item.email===owner){action.textContent='负责人';}
-  else{
+  email.textContent=item.email;const state=document.createElement('span');state.className='state';state.textContent=item.must_set_password?'待首次设置密码':'已设置密码';email.append(state);
+  const roles=roleControls(item.roles||[item.scope],item.email===owner);scopeCell.append(roles);controls.className='actions';
+  if(item.email!==owner){
    const save=document.createElement('button');save.className='secondary';save.textContent='保存';save.disabled=true;
-   select.addEventListener('change',()=>{save.disabled=select.value===item.scope});
-   save.addEventListener('click',async()=>{save.disabled=true;try{await request('PUT',{email:item.email,scope:select.value});message('已更新 '+item.email+' 的权限。');await load()}catch(e){message(e.message,true);save.disabled=false}});
-   const remove=document.createElement('button');remove.className='danger';remove.textContent='移除';
-   remove.addEventListener('click',async()=>{if(!confirm('移除 '+item.email+' 的访问权限？'))return;remove.disabled=true;try{await request('DELETE',{email:item.email});message('已移除 '+item.email+'。');await load()}catch(e){message(e.message,true);remove.disabled=false}});
-   controls.append(save,remove);action.append(controls);
+   roles.addEventListener('change',()=>{save.disabled=JSON.stringify(checkedRoles(roles).sort())===JSON.stringify([...item.roles].sort())});
+   save.addEventListener('click',async()=>{const selected=checkedRoles(roles);if(!selected.length){message('请至少选择一项权限。',true);return}save.disabled=true;try{await request('PUT',{email:item.email,roles:selected});message('已更新 '+item.email+' 的权限。');await load()}catch(e){message(e.message,true);save.disabled=false}});
+   controls.append(save);
   }
-  tr.append(email,scopeCell,action);tbody.append(tr);
+  const reset=document.createElement('button');reset.className='secondary';reset.textContent='重置密码';
+  reset.addEventListener('click',async()=>{if(!confirm('重置 '+item.email+' 的密码？重置后该账号需使用空密码重新设置。'))return;reset.disabled=true;try{await request('POST',{email:item.email},'/reset');message('已重置 '+item.email+'。首次登录时密码留空。');await load()}catch(e){message(e.message,true);reset.disabled=false}});
+  controls.append(reset);
+  if(item.email!==owner){const remove=document.createElement('button');remove.className='danger';remove.textContent='移除';
+   remove.addEventListener('click',async()=>{if(!confirm('移除 '+item.email+' 的访问权限？'))return;remove.disabled=true;try{await request('DELETE',{email:item.email});message('已移除 '+item.email+'。');await load()}catch(e){message(e.message,true);remove.disabled=false}});
+   controls.append(remove)}
+  action.append(controls);tr.append(email,scopeCell,action);tbody.append(tr);
  }
  if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=3;td.textContent='暂无授权账号';tr.append(td);tbody.append(tr)}
 }
 async function load(){try{rows=(await request()).accounts||[];render()}catch(e){message(e.message,true);$('accounts').replaceChildren()}}
-$('add-form').addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;const email=$('email').value.trim().toLowerCase(),scope=$('scope').value;try{await request('PUT',{email,scope});$('email').value='';message('已添加 '+email+'。对方可通过邮箱登录。');await load()}catch(err){message(err.message,true)}finally{button.disabled=false}});
+$('add-form').addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter,roles=checkedRoles($('new-roles'));if(!roles.length){message('请至少选择一项权限。',true);return}button.disabled=true;const email=$('email').value.trim().toLowerCase();try{await request('PUT',{email,roles});$('email').value='';message('已添加 '+email+'。首次登录时密码留空。');await load()}catch(err){message(err.message,true)}finally{button.disabled=false}});
 load();
 </script></body></html>
