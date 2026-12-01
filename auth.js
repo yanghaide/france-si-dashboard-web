@@ -104,6 +104,7 @@ export async function ready() {
   const logout=async()=>{
     const current=readSession();
     localStorage.removeItem(storageKey);
+    try{if(current?.user?.id)for(const key of Object.keys(sessionStorage))if(key.startsWith('france-si-board-cache:'+current.user.id+':'))sessionStorage.removeItem(key);}catch{}
     if(current?.access_token) await fetch(config.url+'/auth/v1/logout?scope=local',{
       method:'POST',headers:{apikey:config.key,Authorization:'Bearer '+current.access_token},
     }).catch(()=>{});
