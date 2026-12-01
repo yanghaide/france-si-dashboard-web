@@ -86,8 +86,10 @@ export async function ready() {
   try {
     const active=await session();
     if (active) {
-      const profileResponse=await fetch(config.url+'/auth/v1/user',{headers:{apikey:config.key,Authorization:'Bearer '+active.access_token}});
-      if(profileResponse.ok){const profile=await profileResponse.json();if(profile.email?.toLowerCase()==='grace.wan@yealink.com'&&profile.email_confirmed_at){location.replace('./service-devis/');await new Promise(()=>{});}}
+      const permit=await fetch(config.url+'/functions/v1/access-admin/resolve',{method:'POST',headers:{apikey:config.key,Authorization:'Bearer '+active.access_token}});
+      if(!permit.ok)throw Error('该账号未获授权。');
+      const permission=await permit.json();
+      if(permission.scope==='devis'){location.replace('./service-devis/');await new Promise(()=>{});}
       const response=await authorizedFetch('/api/session');if(!response.ok)throw Error('该账号没有看板访问权限。');
       const sessionInfo=await response.json();accessScope=sessionInfo.scope;canDeleteRecords=sessionInfo.canDelete===true;
       if(accessScope==='devis'){ location.replace('./service-devis/'); await new Promise(() => {}); }
@@ -98,7 +100,9 @@ export async function ready() {
         document.querySelector('.private').textContent='Upsell 专用账号';
         location.hash='upsell-board';
       }
-      document.getElementById('devis-link').hidden=!canDeleteRecords; showDashboard(); return;
+      document.getElementById('devis-link').hidden=accessScope!=='full';
+      document.getElementById('access-link').hidden=!canDeleteRecords;
+      showDashboard(); return;
     }
   } catch { /* A cached session can be recovered by signing in again. */ }
   showLogin();
