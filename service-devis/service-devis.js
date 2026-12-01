@@ -217,7 +217,7 @@ function skuOptions(m){return m.candidates.map((x,i)=>`<option value="${i}" ${x.
 function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
- $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("devisUploadDescription").hidden=mode!=="service";
+ $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("resetBtn").hidden=mode!=="service";
  $("serviceTypeField").hidden=mode==="product";$("defaultTermField").hidden=mode==="product";$("termHint").hidden=mode==="product";$("scanBtn").hidden=mode==="product";$("resultIntro").hidden=mode==="product";
  $("scanBtn").textContent=mode==="both"?"匹配所选产品的服务":$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis，手动添加 PrimeCare";
  $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，直接导出 Excel。":mode==="service"?"上传客户 Devis，读取后添加服务报价。":"搜索并添加产品，再匹配或搜索服务报价。";
@@ -726,4 +726,5 @@ $("exportBtn").addEventListener("click",async()=>{
  }catch(e){status(e.message||String(e),true)}
  finally{renderProducts()}
 });
+$("productResetBtn").addEventListener("click",()=>{selectedProducts=[];matches=[];$("productSearch").value="";$("resultPanel").classList.add("hide");renderProducts();status("");});
 $("resetBtn").addEventListener("click",()=>{devisWb=null;priceWb=null;devisFileBuffer=null;products=[];devisDataRows=[];serviceTemplateRow=0;matches=[];selectedProducts=[];$("devisFile").value="";$("serviceSearch").value="";$("resultPanel").classList.add("hide");status("")});
