@@ -49,12 +49,14 @@
 <p class="small muted" id="resultIntro">可在服务 SKU 下拉框中切换可用期限；价格会随 SKU 自动更新。</p>
 <div id="productSection"><h3>产品报价</h3><div class="actions"><input id="productSearch" type="search" list="productOptions" placeholder="搜索产品型号或 PN"><datalist id="productOptions"></datalist><button id="addProductBtn" type="button" class="secondary">＋ 添加产品</button></div><div class="tablebox"><table><thead><tr><th>产品型号</th><th>PN</th><th>数量</th><th>FOB (USD)</th><th>SMRP (€)</th><th>Prix Public (€)</th><th>操作</th></tr></thead><tbody id="productBody"></tbody></table></div></div>
 <div id="serviceSection"><div class="tablebox"><table><thead id="resultHead"></thead><tbody id="resultBody"></tbody></table></div>
-<div class="actions">
+</div>
+<div class="actions" id="serviceActions">
  <div class="search-wrap"><input class="search-input" id="serviceSearch" type="search" list="serviceNameOptions" placeholder="搜索服务产品名称（价格表第一列）" autocomplete="off" aria-label="搜索服务产品名称"><datalist id="serviceNameOptions"></datalist></div>
  <button id="addRowBtn" class="secondary" type="button">＋ 添加搜索结果</button>
- <button id="exportBtn" class="export" type="button">导出产品 / 服务报价 Excel</button>
+
 </div>
-</div><div class="hint">仅显示有服务 SKU 的产品。可删除、添加或重复添加服务行。导出时在原 Devis 最后一条记录后空两行追加服务报价，不创建新工作表。</div>
+<div class="actions"><button id="exportBtn" class="export" type="button">导出产品 / 服务报价 Excel</button></div>
+<div class="hint">仅显示有服务 SKU 的产品。可删除、添加或重复添加服务行。导出时在原 Devis 最后一条记录后空两行追加服务报价，不创建新工作表。</div>
 </section>
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
