@@ -53,26 +53,34 @@ export async function ready() {
   const form = document.getElementById('login-form');
   const error = document.getElementById('login-error');
   const email = document.getElementById('login-email');
-  const fragment = new URLSearchParams(location.hash.slice(1));
-  if (fragment.has('access_token') && fragment.has('refresh_token')) {
-    storeSession({ access_token: fragment.get('access_token'), refresh_token: fragment.get('refresh_token'), expires_at: Date.now() / 1000 + Number(fragment.get('expires_in') || 3600) });
-    history.replaceState(null, '', location.pathname + location.search);
-  }
-  if (fragment.has('error_description')) {
-    error.textContent = fragment.get('error_description');
-    history.replaceState(null, '', location.pathname + location.search);
-  }
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    error.textContent = '';
-    if (!email.reportValidity()) return;
-    const button = document.getElementById('send-link');
-    button.disabled = true;
-    try {
-      await authCall('otp?redirect_to=' + encodeURIComponent(config.siteUrl), { email: email.value.trim(), create_user: true });
-      document.getElementById('login-hint').textContent = '登录链接已发送，请查看邮箱和垃圾邮件，并在这台电脑上打开邮件中的链接。';
-    } catch (e) { error.textContent = e.message; }
-    finally { setTimeout(() => { button.disabled = false; }, 60000); }
+  const password=document.getElementById('login-password');
+  const setForm=document.getElementById('set-password-form');
+  const loginWithPassword=async value=>{
+    const fresh=await authCall('token?grant_type=password',{email:email.value.trim().toLowerCase(),password:value});
+    fresh.expires_at=Date.now()/1000+fresh.expires_in;storeSession(fresh);location.reload();
+  };
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();error.textContent='';
+    if(!email.reportValidity())return;
+    if(!password.value){form.hidden=true;setForm.hidden=false;document.getElementById('new-password').focus();return;}
+    const button=document.getElementById('password-login');button.disabled=true;
+    try{await loginWithPassword(password.value)}
+    catch{error.textContent='邮箱或密码错误，请重试。首次登录请将密码留空。';}
+    finally{button.disabled=false}
+  });
+  document.getElementById('back-login').addEventListener('click',()=>{setForm.hidden=true;form.hidden=false});
+  setForm.addEventListener('submit',async event=>{
+    event.preventDefault();const message=document.getElementById('set-password-error'),next=document.getElementById('new-password').value;
+    message.textContent='';
+    if(next!==document.getElementById('confirm-password').value){message.textContent='两次密码不一致。';return}
+    const button=event.submitter;button.disabled=true;
+    try{
+      const response=await fetch(config.url+'/functions/v1/access-admin/claim',{method:'POST',headers:{apikey:config.key,'Content-Type':'application/json'},body:JSON.stringify({email:email.value.trim().toLowerCase(),password:next})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw Error(data.error||'设置密码失败。');
+      await loginWithPassword(next);
+    }catch(e){message.textContent=e.message}
+    finally{button.disabled=false}
   });
   document.getElementById('logout').addEventListener('click', async () => {
     const current = readSession();
@@ -100,7 +108,7 @@ export async function ready() {
         document.querySelector('.private').textContent='Upsell 专用账号';
         location.hash='upsell-board';
       }
-      document.getElementById('devis-link').hidden=accessScope!=='full';
+      document.getElementById('devis-link').hidden=!(permission.roles||[]).some(role=>role==='full'||role==='devis');
       document.getElementById('access-link').hidden=!canDeleteRecords;
       showDashboard(); return;
     }
