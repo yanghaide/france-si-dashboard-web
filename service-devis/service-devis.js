@@ -155,7 +155,10 @@ function readProductPriceSheet(ws){
  for(let n=hr+1;n<=ws.rowCount;n++){
   const row=ws.getRow(n),name=String(cellVal(row.getCell(model))??"").trim();
   if(!name)continue;
-  result.push({kind:"Product",sku:name,pn:String(cellVal(row.getCell(pn))??"").trim(),fob:num(cellVal(row.getCell(fob))),smrp:num(cellVal(row.getCell(smrp))),msrp:msrp?num(cellVal(row.getCell(msrp))):0,term:0});
+  const landedFormula=formulaOf(row.getCell(11))||"";
+  const factorMatch=landedFormula.match(/\$?D\$?\d+\s*\*\s*(\d+(?:\.\d+)?)\s*\//i);
+  const landedFactor=factorMatch?Number(factorMatch[1]):null;
+  result.push({kind:"Product",sku:name,pn:String(cellVal(row.getCell(pn))??"").trim(),fob:num(cellVal(row.getCell(fob))),smrp:num(cellVal(row.getCell(smrp))),msrp:msrp?num(cellVal(row.getCell(msrp))):0,term:0,...(landedFactor?{landedFactor}:{})});
  }
  return result;
 }
@@ -498,6 +501,25 @@ async function buildWorkbookByXml(){
  const headerNum=devisHeaderRow;
  // Pick an existing populated row as the style template, preferring a visible hardware/service row.
  const sourceWs=getSheet(devisWb,"Devis");
+ // Update the original product landed-cost multiplier using its matching Price!K expression.
+ if(cols.landed && cols.model){
+  for(const originalRow of dRows){
+   const r=rowNum(originalRow);if(r<=headerNum)continue;
+   const model=String(cellVal(sourceWs.getRow(r).getCell(cols.model))||"").trim();
+   const pn=cols.pn?String(cellVal(sourceWs.getRow(r).getCell(cols.pn))||"").trim():"";
+   const product=priceRows.find(x=>x.kind==="Product"&&norm(x.sku)===norm(model)&&(!pn||String(x.pn).trim()===pn));
+   if(!product||!(Number(product.landedFactor)>0))continue;
+   const ref=colLetter(cols.landed)+r;
+   const xmlCell=Array.from(originalRow.children).find(x=>x.localName==="c"&&x.getAttribute("r")===ref);
+   const formula=xmlCell&&Array.from(xmlCell.children).find(x=>x.localName==="f");
+   if(!formula)continue;
+   const changed=formula.textContent.replace(/(\bI\$?\d+\s*\*\s*)(\d+(?:\.\d+)?)(\s*\/)/i,(all,head,old,tail)=>head+product.landedFactor+tail);
+   if(changed!==formula.textContent){
+    formula.textContent=changed;
+    Array.from(xmlCell.children).filter(x=>x.localName==="v").forEach(x=>xmlCell.removeChild(x));
+   }
+  }
+ }
  let styleSourceNum=0,lastContentRow=headerNum;
  for(let r=headerNum+1;r<=sourceWs.rowCount;r++){
   const row=sourceWs.getRow(r);
@@ -704,7 +726,8 @@ async function buildNewQuoteWorkbook(){
    put(7,original(7)||`($F$4+$F$6)*E${r}*1.14`,0);
    put(8,original(8)||`G${r}/D${r}`,0);
    put(9,original(9)||`D${r}-G${r}`,fob);
-   put(10,original(10)||`I${r}*1.02/$J$1`,fob*1.02/1.14);
+   const landedFactor=Number(item.landedFactor)>0?Number(item.landedFactor):1.02;
+   put(10,`I${r}*${landedFactor}/$J$1`,fob*landedFactor/1.14);
    // The published template contains only Devis; replace the original Pricelist lookup with its zero-margin default.
    put(11,`5%-$F$2`,0.01);
    put(13,original(13)||`$F$2+$F$4+$F$6`,0.04);
