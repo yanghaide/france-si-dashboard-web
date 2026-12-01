@@ -665,42 +665,66 @@ async function buildWorkbookByXml(){
 async function buildNewQuoteWorkbook(){
  await loadLibrary("exceljs");
  if(!selectedProducts.length)throw new Error("请先添加产品。");
- const book=new ExcelJS.Workbook(),sheet=book.addWorksheet("Devis"),price=book.addWorksheet("Price");
+ const book=new ExcelJS.Workbook(),sheet=book.addWorksheet("Devis"),nfr=book.addWorksheet("NFR"),price=book.addWorksheet("Pricelist 260722");
+ sheet.views=[{state:"frozen",ySplit:11}];sheet.properties.defaultRowHeight=21;
+ sheet.getCell("A1").value="No.Projet";sheet.getCell("D1").value="Niveau Client";
+ sheet.getCell("F1").value="Gold";sheet.getCell("I1").value="Taux de change";sheet.getCell("J1").value=1.14;
+ sheet.getCell("A2").value="Contact";sheet.getCell("D2").value="Remise SMRP niveau client";
+ sheet.getCell("F2").value={formula:'IF(F1="Strategy",5%,IF(F1="Gold",4%,IF(F1="Silver",3%,0)))',result:0.04};
+ sheet.getCell("A3").value="Email de Contact";sheet.getCell("D3").value="Nombre de salles de réunion";
+ sheet.getCell("F3").value=0;sheet.getCell("A4").value="Distributer";sheet.getCell("D4").value="Remise SMRP niveau projet";
+ sheet.getCell("F4").value=0;sheet.getCell("A5").value="Revendeur";sheet.getCell("D5").value="Politique promotionnelle exceptionnelle";
+ sheet.getCell("A6").value="Date";sheet.getCell("D6").value="Autre remise SMRP";sheet.getCell("F6").value=0;
+ sheet.getCell("A7").value="N° de support";sheet.getCell("A8").value="Validité";sheet.getCell("B8").value="1 mois";
+ sheet.mergeCells("A10:E10");sheet.mergeCells("G10:K10");sheet.mergeCells("L10:N10");
+ sheet.getCell("A10").value="Devis Yealink";sheet.getCell("G10").value="Support de projet";
+ sheet.getCell("L10").value="Prix spécial revendeur";
  const headers=["Nom du modèle","Référence produit","Quantité","FOB standard","SMRP","Prix Public","Support Yealink","% de soutien Yealink","Special FOB","Coût débarqué","Margin","Remise revendeur Base sur Prix Public","Remise revendeur Base sur SMRP","Prix revendeur"];
- sheet.getRow(11).values=[,...headers];
- sheet.getRow(11).font={bold:true,color:{argb:"FFFFFFFF"}};
- sheet.getRow(11).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF126C4D"}};
+ sheet.getRow(11).values=[,...headers];sheet.getRow(11).height=38;
+ sheet.getRow(11).eachCell(cell=>{
+  cell.font={bold:true,color:{argb:"FFFFFFFF"}};
+  cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF126C4D"}};
+  cell.alignment={vertical:"middle",wrapText:true};
+ });
+ for(const cell of ["A10","G10","L10"]){
+  sheet.getCell(cell).font={bold:true,color:{argb:"FFFFFFFF"}};
+  sheet.getCell(cell).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF126C4D"}};
+ }
+ nfr.getRow(11).values=[,...headers];
  price.getRow(1).values=[,"Model","Part Number","FOB (USD)","SMRP (EUR)","Prix Public (EUR)","Margin"];
- sheet.getCell("F2").value=0;sheet.getCell("F4").value=0;sheet.getCell("F6").value=0;
  const rows=selectedProducts.concat($("quoteMode").value==="both"?matches.map(m=>({...m.selected,qty:m.qty,service:true})):[]);
  for(let i=0;i<rows.length;i++){
-  const item=rows[i],r=12+i,p=i+2;
-  price.getRow(p).values=[,item.sku,item.pn,Number(item.fob)||0,Number(item.smrp)||0,Number(item.msrp)||0,0];
+  const item=rows[i],r=12+i,fob=Number(item.fob),smrp=Number(item.smrp),msrp=Number(item.msrp);
+  if(!Number.isFinite(fob)||fob<=0||!Number.isFinite(smrp)||smrp<=0||!Number.isFinite(msrp)||msrp<=0)
+   throw new Error(`价格表中「${item.sku}」的 FOB、SMRP 或 Prix Public 缺失，请检查当前价格表。`);
+  price.getRow(i+2).values=[,item.sku,item.pn,fob,smrp,msrp,0];
   sheet.getCell("A"+r).value=item.sku;sheet.getCell("B"+r).value=item.pn;
   sheet.getCell("C"+r).value=Math.max(1,Math.floor(Number(item.qty)||1));
-  for(const [column,index] of [["D",3],["E",4],["F",5]])sheet.getCell(column+r).value={formula:`VLOOKUP(A${r},Price!B:F,${index},0)`};
+  const put=(column,formula,result)=>{sheet.getCell(column+r).value={formula,result:Number.isFinite(result)?result:0}};
+  put("D",`VLOOKUP(A${r},'Pricelist 260722'!B:F,3,0)`,fob);
+  put("E",`VLOOKUP(A${r},'Pricelist 260722'!B:F,4,0)`,smrp);
+  put("F",`VLOOKUP(A${r},'Pricelist 260722'!B:F,5,0)`,msrp);
   if(item.service){
-   sheet.getCell("G"+r).value=0;
-   sheet.getCell("H"+r).value={formula:`G${r}/D${r}`};
-   sheet.getCell("I"+r).value={formula:`D${r}-G${r}`};
-   sheet.getCell("J"+r).value={formula:`I${r}/1.14`};
-   sheet.getCell("K"+r).value=0;
-   sheet.getCell("N"+r).value={formula:`J${r}/(1-K${r})`};
-   sheet.getCell("L"+r).value={formula:`(F${r}-N${r})/F${r}`};
-   sheet.getCell("M"+r).value={formula:`(E${r}-N${r})/E${r}`};
+   sheet.getCell("G"+r).value=0;put("H",`G${r}/D${r}`,0);
+   put("I",`D${r}-G${r}`,fob);put("J",`I${r}/1.14`,fob/1.14);
+   sheet.getCell("K"+r).value=0;put("N",`J${r}/(1-K${r})`,fob/1.14);
+   put("L",`(F${r}-N${r})/F${r}`,(msrp-fob/1.14)/msrp);
+   put("M",`(E${r}-N${r})/E${r}`,(smrp-fob/1.14)/smrp);
   }else{
-   sheet.getCell("G"+r).value={formula:`($F$4+$F$6)*E${r}*1.14`};
-   sheet.getCell("H"+r).value={formula:`G${r}/D${r}`};
-   sheet.getCell("I"+r).value={formula:`D${r}-G${r}`};
-   sheet.getCell("J"+r).value={formula:`I${r}*1.02/1.14`};
-   sheet.getCell("K"+r).value={formula:`VLOOKUP(A${r},Price!B:G,6,0)+5%-$F$2`};
-   sheet.getCell("L"+r).value={formula:`(F${r}-N${r})/F${r}`};
-   sheet.getCell("M"+r).value={formula:"$F$2+$F$4+$F$6"};
-   sheet.getCell("N"+r).value={formula:`E${r}*(1-M${r})`};
+   put("G",`($F$4+$F$6)*E${r}*1.14`,0);put("H",`G${r}/D${r}`,0);
+   put("I",`D${r}-G${r}`,fob);put("J",`I${r}*1.02/1.14`,fob*1.02/1.14);
+   put("K",`VLOOKUP(A${r},'Pricelist 260722'!B:G,6,0)+5%-$F$2`,0.01);
+   put("M",`$F$2+$F$4+$F$6`,0.04);
+   put("N",`E${r}*(1-M${r})`,smrp*0.96);
+   put("L",`(F${r}-N${r})/F${r}`,(msrp-smrp*0.96)/msrp);
   }
+  for(const col of ["D","G","I"])sheet.getCell(col+r).numFmt='#,##0.00 "USD"';
+  for(const col of ["E","F","J","N"])sheet.getCell(col+r).numFmt='#,##0.00 "€"';
+  for(const col of ["H","K","L","M"])sheet.getCell(col+r).numFmt="0.0%";
+  if(item.service)sheet.getCell("A"+r).font={color:{argb:"FF126C4D"},bold:true};
  }
- for(let c=1;c<=14;c++)sheet.getColumn(c).width=c===1?34:21;
- sheet.views=[{state:"frozen",ySplit:11}];
+ for(let c=1;c<=14;c++)sheet.getColumn(c).width=c===1?22:c===12||c===13?24:19;
+ price.getColumn(2).width=36;price.getColumn(3).width=25;
  book.calcProperties.fullCalcOnLoad=true;
  const buffer=await book.xlsx.writeBuffer();
  return new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
