@@ -62,15 +62,6 @@ export async function ready() {
     error.textContent = fragment.get('error_description');
     history.replaceState(null, '', location.pathname + location.search);
   }
-  document.getElementById('password-form').addEventListener('submit',async event=>{
-    event.preventDefault();const button=document.getElementById('password-login');const message=document.getElementById('password-error');button.disabled=true;message.textContent='';
-    try{
-      const username=document.getElementById('login-username').value.trim().toLowerCase();
-      if(username!=='yealink')throw Error('账号或密码错误。');
-      const fresh=await authCall('token?grant_type=password',{email:'yealink@users.yanghai-si.invalid',password:document.getElementById('login-password').value});
-      fresh.expires_at=Date.now()/1000+fresh.expires_in;storeSession(fresh);location.hash='upsell-board';location.reload();
-    }catch(e){message.textContent='账号或密码错误，或登录暂时不可用，请重试。';}finally{button.disabled=false;}
-  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     error.textContent = '';
@@ -93,9 +84,13 @@ export async function ready() {
   });
   addEventListener('storage', event => { if (event.key === storageKey && !event.newValue) location.reload(); });
   try {
-    if (await session()) {
+    const active=await session();
+    if (active) {
+      const profileResponse=await fetch(config.url+'/auth/v1/user',{headers:{apikey:config.key,Authorization:'Bearer '+active.access_token}});
+      if(profileResponse.ok){const profile=await profileResponse.json();if(profile.email?.toLowerCase()==='grace.wan@yealink.com'&&profile.email_confirmed_at){location.replace('./service-devis/');await new Promise(()=>{});}}
       const response=await authorizedFetch('/api/session');if(!response.ok)throw Error('该账号没有看板访问权限。');
       const sessionInfo=await response.json();accessScope=sessionInfo.scope;canDeleteRecords=sessionInfo.canDelete===true;
+      if(accessScope==='devis'){ location.replace('./service-devis/'); await new Promise(() => {}); }
       if(accessScope==='upsell'){
         for(const id of ['tab-si','tab-projects','tab-consultations','tab-kpi'])document.getElementById(id).hidden=true;
         document.getElementById('title').textContent='Upsell 跟进看板';
