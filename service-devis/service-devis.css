@@ -62,3 +62,5 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 .export{margin-left:auto}
 .footer{color:#73877c;font-size:12px;text-align:center;margin-top:23px}
 @media(max-width:760px){.wrap{padding:16px 15px 50px}.hero{padding:29px 24px}.steps,.grid,.controls{grid-template-columns:1fr}.steps{gap:7px}.panel{padding:21px 18px}.topbar-inner{padding:14px 16px}.brand span{display:none}.export{margin-left:0;width:100%}}
+
+.quote-choice{grid-column:1/-1}.quote-buttons{display:flex;flex-wrap:wrap;gap:10px;margin-top:9px}.quote-buttons button{border:1px solid #b6d3c1;background:#fff;color:#226244;padding:11px 22px;border-radius:9px;cursor:pointer;font-weight:700}.quote-buttons button[aria-pressed="true"]{background:#176b43;color:#fff;border-color:#176b43}#productSection{margin-top:22px}#productSection[hidden]{display:none}
