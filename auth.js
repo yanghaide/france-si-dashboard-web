@@ -61,8 +61,7 @@ export async function ready() {
       if(!permit.ok)throw Error('该账号未获授权。');
       const permission=await permit.json();
       if(permission.scope==='devis'){location.replace('./service-devis/');await new Promise(()=>{});}
-      const response=await authorizedFetch('/api/session');if(!response.ok)throw Error('该账号没有看板访问权限。');
-      const sessionInfo=await response.json();accessScope=sessionInfo.scope;canDeleteRecords=sessionInfo.canDelete===true;
+      accessScope=permission.scope;canDeleteRecords=permission.isOwner===true;
       if(accessScope==='devis'){ location.replace('./service-devis/'); await new Promise(() => {}); }
       if(accessScope==='upsell'){
         for(const id of ['tab-si','tab-projects','tab-consultations','tab-kpi'])document.getElementById(id).hidden=true;
