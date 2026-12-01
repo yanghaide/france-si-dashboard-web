@@ -1,4 +1,5 @@
-import { authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261201-login-direct';
+import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261201-login-direct';
+await ready();
 const projectStages = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', '丢单', '搁置', '其他'];
 const projectWinLabel = value => value === '是' ? '已赢单' : '未赢单';
 function projectStage(value) {
