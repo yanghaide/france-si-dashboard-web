@@ -339,35 +339,37 @@ function updateDimension(sheetDoc,lastRow,lastCol="AI"){
  dim.setAttribute("ref",`${start}:${lastCol}${Math.max(lastRow,Number((old.split(":")[1]||"1").match(/\d+/)?.[0]||1))}`);
 }
 function normalizeHeaderText(v){
- return String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[\s\u00a0_\-–—%/]+/g," ").trim();
+ return String(v??"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 }
+function compactHeaderText(v){return normalizeHeaderText(v).replace(/[^a-z0-9]/g,"");}
 function getDevisHeaderColumns(){
  const ws=getSheet(devisWb,"Devis");if(!ws)throw new Error("客户文件中没有 Devis 工作表。");
  const row=ws.getRow(devisHeaderRow),map={};
  for(let c=1;c<=Math.max(ws.columnCount,ws.actualColumnCount,20);c++){
-  const text=normalizeHeaderText(cellVal(row.getCell(c)));
-  if(text)map[c]=text;
+  const raw=cellVal(row.getCell(c));
+  const text=normalizeHeaderText(raw);
+  if(text)map[c]={text,compact:compactHeaderText(raw),raw:String(raw)};
  }
  const find=(predicate,label,required=true)=>{
-  const hit=Object.entries(map).find(([c,t])=>predicate(t));
-  if(!hit&&required)throw new Error(`Devis 表头中找不到「${label}」列。`);
+  const hit=Object.entries(map).find(([c,t])=>predicate(t.text,t.compact));
+  if(!hit&&required)throw new Error(`Devis 表头中找不到「${label}」列。已识别表头：${Object.entries(map).map(([c,t])=>`${colLetter(Number(c))}="${t.raw}"`).join(" | ")}`);
   return hit?Number(hit[0]):null;
  };
  return {
-  model:find(t=>t.includes("nom du modele"),"Nom du modèle"),
-  pn:find(t=>t.includes("reference produit"),"Référence produit"),
-  qty:find(t=>t.includes("quantite"),"Quantité"),
-  fob:find(t=>t.includes("fob standard"),"FOB standard"),
-  smrp:find(t=>t==="smrp"||t.startsWith("smrp "),"SMRP"),
-  msrp:find(t=>t.includes("prix public"),"Prix Public"),
-  support:find(t=>t.includes("support yealink"),"Support Yealink"),
-  supportPct:find(t=>t.includes("soutien yealink"),"% de soutien Yealink"),
-  specialFob:find(t=>t.includes("special fob"),"Special FOB"),
-  landed:find(t=>t.includes("cout debarque"),"Coût débarqué"),
-  margin:find(t=>t==="margin"||t.includes("margin"),"Margin"),
-  discountPublic:find(t=>t.includes("remise revendeur")&&t.includes("prix public"),"Remise revendeur Base sur Prix Public"),
-  discountSmrp:find(t=>t.includes("remise revendeur")&&t.includes("smrp"),"Remise revendeur Base sur SMRP"),
-  resellerPrice:find(t=>t.includes("prix revendeur"),"Prix revendeur"),
+  model:find((t,c)=>c.includes("nomdumodele"),"Nom du modèle"),
+  pn:find((t,c)=>c.includes("referenceproduit"),"Référence produit"),
+  qty:find((t,c)=>t.includes("quantite"),"Quantité"),
+  fob:find((t,c)=>c.includes("fobstandard"),"FOB standard"),
+  smrp:find((t,c)=>c==="smrp"||c.startsWith("smrp"),"SMRP"),
+  msrp:find((t,c)=>c.includes("prixpublic"),"Prix Public"),
+  support:find((t,c)=>c.includes("supportyealink"),"Support Yealink"),
+  supportPct:find((t,c)=>c.includes("soutienyealink"),"% de soutien Yealink"),
+  specialFob:find((t,c)=>c.includes("specialfob"),"Special FOB"),
+  landed:find((t,c)=>c.includes("coutdebarque"),"Coût débarqué"),
+  margin:find((t,c)=>c==="margin"||c.includes("margin"),"Margin"),
+  discountPublic:find((t,c)=>c.includes("remiserevendeur")&&c.includes("prixpublic"),"Remise revendeur Base sur Prix Public",false) ?? (compactHeaderText(cellVal(row.getCell(11)))==="margin" && compactHeaderText(cellVal(row.getCell(14))).includes("prixrevendeur") ? 12 : null),
+  discountSmrp:find((t,c)=>c.includes("remiserevendeur")&&c.includes("smrp"),"Remise revendeur Base sur SMRP",false) ?? (compactHeaderText(cellVal(row.getCell(11)))==="margin" && compactHeaderText(cellVal(row.getCell(14))).includes("prixrevendeur") ? 13 : null),
+  resellerPrice:find((t,c)=>c.includes("prixrevendeur"),"Prix revendeur"),
   lastCol:Math.max(...Object.keys(map).map(Number),14)
  };
 }
@@ -381,6 +383,7 @@ function columnNumberFromLetters(letters){
 async function buildWorkbookByXml(){
  if(!window.JSZip)throw new Error("Excel XML 处理组件加载失败，请联网刷新网页后重试。");
  const cols=getDevisHeaderColumns();
+ if(!cols.discountPublic || !cols.discountSmrp)throw new Error("Devis 缺少折扣列，请确认 L/M 列为 Prix Public / SMRP 折扣。");
  // Work on the exact uploaded workbook package so every original sheet, style, formula and hidden state is retained.
  const zip=await JSZip.loadAsync(devisFileBuffer);
  const workbookPath="xl/workbook.xml",relsPath="xl/_rels/workbook.xml.rels";
@@ -460,7 +463,7 @@ async function buildWorkbookByXml(){
   replaceFormula(cols.supportPct,`${colLetter(cols.support)}${r}/${colLetter(cols.fob)}${r}`);
   replaceFormula(cols.specialFob,`${colLetter(cols.fob)}${r}-${colLetter(cols.support)}${r}`);
   replaceFormula(cols.landed,`${colLetter(cols.specialFob)}${r}/1.14`);
-  replaceValue(cols.margin,0.05);
+  replaceValue(cols.margin,0);
   replaceFormula(cols.discountPublic,`(${colLetter(cols.msrp)}${r}-${colLetter(cols.resellerPrice)}${r})/${colLetter(cols.msrp)}${r}`);
   replaceFormula(cols.discountSmrp,`(${colLetter(cols.smrp)}${r}-${colLetter(cols.resellerPrice)}${r})/${colLetter(cols.smrp)}${r}`);
   replaceFormula(cols.resellerPrice,`${colLetter(cols.landed)}${r}/(1-${colLetter(cols.margin)}${r})`);
