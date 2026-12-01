@@ -217,11 +217,12 @@ function skuOptions(m){return m.candidates.map((x,i)=>`<option value="${i}" ${x.
 function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
- $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";
+ $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("devisUploadDescription").hidden=mode!=="service";
  $("serviceTypeField").hidden=mode==="product";$("defaultTermField").hidden=mode==="product";$("termHint").hidden=mode==="product";$("scanBtn").hidden=mode==="product";$("resultIntro").hidden=mode==="product";
- $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，上传 Devis Excel 后导出报价。":mode==="service"?"选择服务类型，读取 Devis 后添加服务报价。":"搜索产品并添加报价；选择服务类型后读取 Devis 匹配服务。";
+ $("scanBtn").textContent=mode==="both"?"匹配所选产品的服务":$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis，手动添加 PrimeCare";
+ $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，直接导出 Excel。":mode==="service"?"上传客户 Devis，读取后添加服务报价。":"搜索并添加产品，再匹配或搜索服务报价。";
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
- $("resultHint").textContent=mode==="product"?"导出时在原 Devis 后追加产品报价，保留工作表及公式。":"导出时在原 Devis 后追加报价，保留工作表及公式。";
+ $("resultHint").textContent=mode==="service"?"在客户 Devis 后追加服务报价，保留原有工作表与公式。":"按当前价格表生成报价 Excel，产品及服务计算列保留公式。";
  $("productOptions").innerHTML=priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}"></option>`).join("");
  $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td><td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td><td><button data-product-remove="${i}" type="button">删除</button></td></tr>`).join("");
  $("exportBtn").disabled=mode==="product"?!selectedProducts.length:mode==="both"?!selectedProducts.length&&!matches.length:!matches.length;
@@ -291,6 +292,11 @@ $("serviceType").addEventListener("change",()=>{
 $("scanBtn").addEventListener("click",async()=>{
  try{
   await loadLibrary("exceljs");
+  if($("quoteMode").value==="both"){
+   if(!selectedProducts.length)throw new Error("请先添加产品。");
+   products=selectedProducts.map(p=>({model:p.sku,pn:p.pn,qty:p.qty}));
+   runMatch();return;
+  }
   const df=$("devisFile").files[0];if(!df)throw new Error("请上传客户 Devis。");
   status($("serviceType").value==="ams"?"正在读取 Devis，并使用数据库价格表匹配…":"正在读取 Devis，准备手动添加 PrimeCare…");
   devisWb=new ExcelJS.Workbook();
@@ -656,12 +662,55 @@ async function buildWorkbookByXml(){
  zip.file(workbookPath,xtext(workbookDoc));
  return await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}});
 }
+async function buildNewQuoteWorkbook(){
+ await loadLibrary("exceljs");
+ if(!selectedProducts.length)throw new Error("请先添加产品。");
+ const book=new ExcelJS.Workbook(),sheet=book.addWorksheet("Devis"),price=book.addWorksheet("Price");
+ const headers=["Nom du modèle","Référence produit","Quantité","FOB standard","SMRP","Prix Public","Support Yealink","% de soutien Yealink","Special FOB","Coût débarqué","Margin","Remise revendeur Base sur Prix Public","Remise revendeur Base sur SMRP","Prix revendeur"];
+ sheet.getRow(11).values=[,...headers];
+ sheet.getRow(11).font={bold:true,color:{argb:"FFFFFFFF"}};
+ sheet.getRow(11).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF126C4D"}};
+ price.getRow(1).values=[,"Model","Part Number","FOB (USD)","SMRP (EUR)","Prix Public (EUR)","Margin"];
+ sheet.getCell("F2").value=0;sheet.getCell("F4").value=0;sheet.getCell("F6").value=0;
+ const rows=selectedProducts.concat($("quoteMode").value==="both"?matches.map(m=>({...m.selected,qty:m.qty,service:true})):[]);
+ for(let i=0;i<rows.length;i++){
+  const item=rows[i],r=12+i,p=i+2;
+  price.getRow(p).values=[,item.sku,item.pn,Number(item.fob)||0,Number(item.smrp)||0,Number(item.msrp)||0,0];
+  sheet.getCell("A"+r).value=item.sku;sheet.getCell("B"+r).value=item.pn;
+  sheet.getCell("C"+r).value=Math.max(1,Math.floor(Number(item.qty)||1));
+  for(const [column,index] of [["D",3],["E",4],["F",5]])sheet.getCell(column+r).value={formula:`VLOOKUP(A${r},Price!B:F,${index},0)`};
+  if(item.service){
+   sheet.getCell("G"+r).value=0;
+   sheet.getCell("H"+r).value={formula:`G${r}/D${r}`};
+   sheet.getCell("I"+r).value={formula:`D${r}-G${r}`};
+   sheet.getCell("J"+r).value={formula:`I${r}/1.14`};
+   sheet.getCell("K"+r).value=0;
+   sheet.getCell("N"+r).value={formula:`J${r}/(1-K${r})`};
+   sheet.getCell("L"+r).value={formula:`(F${r}-N${r})/F${r}`};
+   sheet.getCell("M"+r).value={formula:`(E${r}-N${r})/E${r}`};
+  }else{
+   sheet.getCell("G"+r).value={formula:`($F$4+$F$6)*E${r}*1.14`};
+   sheet.getCell("H"+r).value={formula:`G${r}/D${r}`};
+   sheet.getCell("I"+r).value={formula:`D${r}-G${r}`};
+   sheet.getCell("J"+r).value={formula:`I${r}*1.02/1.14`};
+   sheet.getCell("K"+r).value={formula:`VLOOKUP(A${r},Price!B:G,6,0)+5%-$F$2`};
+   sheet.getCell("L"+r).value={formula:`(F${r}-N${r})/F${r}`};
+   sheet.getCell("M"+r).value={formula:"$F$2+$F$4+$F$6"};
+   sheet.getCell("N"+r).value={formula:`E${r}*(1-M${r})`};
+  }
+ }
+ for(let c=1;c<=14;c++)sheet.getColumn(c).width=c===1?34:21;
+ sheet.views=[{state:"frozen",ySplit:11}];
+ book.calcProperties.fullCalcOnLoad=true;
+ const buffer=await book.xlsx.writeBuffer();
+ return new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
 $("exportBtn").addEventListener("click",async()=>{
  try{
   if(!selectedProducts.length&&(!matches.length||$("quoteMode").value==="product")||$("quoteMode").value==="service"&&!matches.length)throw new Error("请先添加所选报价内容。");
-  if(!devisWb||!devisFileBuffer){
+  if($("quoteMode").value==="service"&&(!devisWb||!devisFileBuffer)){
    const file=$("devisFile").files[0];
-   if(!file)throw new Error("请先上传客户 Devis Excel，然后再导出。产品已添加，上传后可以直接导出。");
+   if(!file)throw new Error("请先上传客户 Devis Excel。");
    await loadLibrary("exceljs");
    const buffer=await file.arrayBuffer(),workbook=new ExcelJS.Workbook();
    await workbook.xlsx.load(buffer);
@@ -669,11 +718,11 @@ $("exportBtn").addEventListener("click",async()=>{
    const header=findDevisHeader(sheet);
    devisWb=workbook;devisFileBuffer=buffer;devisHeaderRow=header;currentDevisName=file.name;
   }
-  $("exportBtn").disabled=true;status("正在原 Devis 中定位最后一条记录，并空两行添加报价…");
-  const blob=await buildWorkbookByXml();
+  $("exportBtn").disabled=true;status($("quoteMode").value==="service"?"正在原 Devis 后添加服务报价…":"正在生成报价 Excel…");
+  const blob=$("quoteMode").value==="service"?await buildWorkbookByXml():await buildNewQuoteWorkbook();
   const url=URL.createObjectURL(blob),a=document.createElement("a"),base=(currentDevisName||"Sidev_Devis").replace(/\.(xlsx|xlsm)$/i,"");
-  a.href=url;a.download=base+"_Service_Devis.xlsx";a.click();URL.revokeObjectURL(url);
-  status(`已生成 ${selectedProducts.length} 条产品、${matches.length} 条服务报价；原模板公式保留，并更新所选产品的查价数据。`);
+  a.href=url;a.download=$("quoteMode").value==="service"?base+"_Service_Devis.xlsx":"Product_Service_Devis.xlsx";a.click();URL.revokeObjectURL(url);
+  status(`已生成 ${$("quoteMode").value==="service"?0:selectedProducts.length} 条产品、${$("quoteMode").value==="product"?0:matches.length} 条服务报价，公式已保留。`);
  }catch(e){status(e.message||String(e),true)}
  finally{renderProducts()}
 });
