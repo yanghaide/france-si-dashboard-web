@@ -32,9 +32,9 @@ async function initOwner(){
   await refreshPricing();
   session=JSON.parse(localStorage.getItem("france-si-session")||"null");
   const response=await fetch(API+"/functions/v1/access-admin/resolve",{method:"POST",headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token}});
-  const scope=response.ok?(await response.json()).scope:null;
-  if(scope!=="full"&&scope!=="devis")throw new Error("该账号无权访问 Devis 生成器。");
-  if(scope==="devis"){document.querySelector(".panel[aria-labelledby=priceTitle]").hidden=true;document.querySelector(".back").hidden=true;}
+  const permission=response.ok?await response.json():null;
+  if(!permission?.roles?.some(role=>role==="full"||role==="devis"))throw new Error("该账号无权访问 Devis 生成器。");
+  if(!permission.isOwner){document.querySelector(".panel[aria-labelledby=priceTitle]").hidden=true;document.querySelector(".back").hidden=true;}
   document.querySelector("main").hidden=false;
   priceStatus(priceRows.length?"价格表已从数据库加载。":"请先选择并上传服务价格表 Excel。");
  }catch(e){$("accessError").textContent=e.message;$("accessError").hidden=false}
