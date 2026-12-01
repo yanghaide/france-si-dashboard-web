@@ -25,23 +25,24 @@
 </section>
 
 <section class="panel" aria-labelledby="uploadTitle">
-<div class="panel-head"><span class="panel-num">01</span><div><h2 id="uploadTitle">当前使用的价格表</h2><p>当前价格表：<strong id="visiblePriceName">正在读取…</strong></p><p id="devisUploadDescription">仅服务报价需上传客户 Devis 文件</p></div></div>
-<div class="grid" id="devisUploadArea">
- <div class="upload"><input aria-label="上传客户 Devis 文件" id="devisFile" type="file" accept=".xlsx,.xlsm"><div class="hint">支持 .xlsx、.xlsm；页面自动读取「Devis」工作表。</div></div>
- <div class="note"><strong>上传前确认</strong><ul><li>Devis 中已填写产品型号</li><li>价格表已上传到数据库</li><li>导出时保留现有工作表与公式</li></ul></div>
-</div>
+<div class="panel-head"><span class="panel-num">01</span><div><h2 id="uploadTitle">当前使用的价格表</h2><p>当前价格表：<strong id="visiblePriceName">正在读取…</strong></p></div></div>
+
 </section>
 
 <section class="panel" aria-labelledby="optionsTitle">
 <div class="panel-head"><span class="panel-num">02</span><div><h2 id="optionsTitle">设置报价内容</h2><p id="optionsSubtitle">搜索产品并添加报价；需要服务时再选择服务类型</p></div></div>
 <div class="controls">
  <div class="field quote-choice"><label>报价类型</label><div class="quote-buttons" role="group" aria-label="报价类型"><button type="button" data-quote-mode="product" aria-pressed="false">产品</button><button type="button" data-quote-mode="service" aria-pressed="false">服务</button><button type="button" data-quote-mode="both" aria-pressed="true">产品＋服务</button></div><select id="quoteMode" hidden aria-label="当前报价类型"><option value="product">产品</option><option value="service">服务</option><option value="both" selected>产品＋服务</option></select></div>
+ <div class="grid" id="devisUploadArea" style="grid-column:1/-1"><div class="field" style="grid-column:1/-1"><label for="devisFile">客户 Devis（仅服务报价）</label></div>
+ <div class="upload"><input aria-label="上传客户 Devis 文件" id="devisFile" type="file" accept=".xlsx,.xlsm"><div class="hint">支持 .xlsx、.xlsm；页面自动读取「Devis」工作表。</div></div>
+ <div class="note"><strong>上传前确认</strong><ul><li>Devis 中已填写产品型号</li><li>价格表已上传到数据库</li><li>导出时保留现有工作表与公式</li></ul></div>
+</div>
  <div class="field" id="serviceTypeField"><label for="serviceType">服务类型</label><select id="serviceType"><option value="ams">AMS – Extended Warranty</option><option value="primecare">Partner PrimeCare</option></select></div>
  <div class="field" id="defaultTermField"><label for="defaultTerm">默认服务期限</label><select id="defaultTerm"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
 </div>
 <div class="hint" id="termHint">AMS 根据产品匹配；PrimeCare 在读取 Devis 后手动添加。</div>
 <div class="actions"><button id="scanBtn" type="button" disabled>读取 Devis 并匹配服务</button><button class="secondary" id="resetBtn" type="button">重置</button></div>
-<div id="productSection"><h3>产品报价</h3><div class="actions"><input id="productSearch" type="search" list="productOptions" placeholder="搜索产品型号或 PN"><datalist id="productOptions"></datalist><button id="addProductBtn" type="button" class="secondary">＋ 添加产品</button></div><div class="tablebox"><table><thead><tr><th>产品型号</th><th>PN</th><th>数量</th><th>FOB (USD)</th><th>SMRP (€)</th><th>Prix Public (€)</th><th>操作</th></tr></thead><tbody id="productBody"></tbody></table></div></div>
+<div id="productSection"><h3>产品报价</h3><div class="actions"><input id="productSearch" type="search" list="productOptions" placeholder="搜索产品型号或 PN"><datalist id="productOptions"></datalist><button id="addProductBtn" type="button" class="secondary">＋ 添加产品</button><button id="productResetBtn" type="button" class="secondary">重置</button></div><div class="tablebox"><table><thead><tr><th>产品型号</th><th>PN</th><th>数量</th><th>FOB (USD)</th><th>SMRP (€)</th><th>Prix Public (€)</th><th>操作</th></tr></thead><tbody id="productBody"></tbody></table></div></div>
 
 <div id="status" class="status" role="status" aria-live="polite"></div>
 </section>
@@ -61,4 +62,4 @@
 </section>
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
-<script src="./service-devis.js?v=20261201-independent-quote"></script></body></html>
+<script src="./service-devis.js?v=20261201-control-layout"></script></body></html>
