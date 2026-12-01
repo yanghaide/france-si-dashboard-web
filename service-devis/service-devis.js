@@ -35,12 +35,14 @@ async function refreshPricing(){
  $("priceName").textContent=$("visiblePriceName").textContent=data.filename||"尚未上传价格表";
  $("priceFile").disabled=!!data.filename;$("uploadPriceBtn").disabled=!!data.filename;
  $("deletePriceBtn").disabled=!data.filename;
+ renderProducts();
  if(!data.filename){matches=[];$("resultPanel").classList.add("hide")}
 }
 const priceStatus=(message,error=false)=>{const el=$("priceStatus");el.textContent=message;el.className="status"+(error?" error":"")};
 // Start downloading spreadsheet components while permission and pricing requests run.
 void loadLibrary("exceljs").catch(()=>{});
 void loadLibrary("jszip").catch(()=>{});
+renderProducts();
 async function initOwner(){
  try{
   let session=JSON.parse(localStorage.getItem("france-si-session")||"null");
@@ -214,11 +216,13 @@ function money(v){return Number(v||0).toLocaleString("fr-FR",{minimumFractionDig
 function skuOptions(m){return m.candidates.map((x,i)=>`<option value="${i}" ${x.sku===m.selected.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}
 function renderProducts(){
  const mode=$("quoteMode").value;
+ document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
  $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";
  $("productOptions").innerHTML=priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}"></option>`).join("");
  $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td><td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td><td><button data-product-remove="${i}" type="button">删除</button></td></tr>`).join("");
  $("exportBtn").disabled=mode==="product"?!selectedProducts.length:mode==="both"?!selectedProducts.length&&!matches.length:!matches.length;
 }
+document.querySelectorAll("[data-quote-mode]").forEach(button=>button.addEventListener("click",()=>{$("quoteMode").value=button.dataset.quoteMode;renderProducts();if(button.dataset.quoteMode!=="service")$("productSearch").focus()}));
 $("quoteMode").addEventListener("change",renderProducts);
 $("addProductBtn").addEventListener("click",()=>{
  const query=$("productSearch").value.trim();
@@ -504,16 +508,59 @@ async function buildWorkbookByXml(){
  const chosenProducts=includeProducts?selectedProducts:[];
  const sourceProduct=dRows.find(row=>rowNum(row)===headerNum+1)||template;
  const sourceProductNum=rowNum(sourceProduct);
+ // Keep template lookup formulas: update only the selected models in the workbook's lookup sheet.
+ if(chosenProducts.length){
+  const priceSheetName=detectPricelistSheetName(workbookDoc,devisDoc);
+  const priceSheet=getSheet(devisWb,priceSheetName);
+  const pricePath=getWorkbookSheetPath(workbookDoc,relsDoc,priceSheetName);
+  const priceDoc=xmlParse(await zip.file(pricePath).async("string"));
+  const priceData=childrenNS(priceDoc,"sheetData")[0];
+  if(!priceData||!priceSheet)throw new Error("原文件价格表无法读取。");
+  const lookup={};
+  for(const [key,column] of [["fob",cols.fob],["smrp",cols.smrp],["msrp",cols.msrp]]){
+   if(!column)continue;
+   const cell=Array.from(sourceProduct.children).find(x=>x.localName==="c"&&x.getAttribute("r")===colLetter(column)+sourceProductNum);
+   const formula=Array.from(cell?.children||[]).find(x=>x.localName==="f");
+   if(formula)lookup[key]=getLookupTargetColumn(formula.textContent||"",null);
+  }
+  const existingByModel=new Map();
+  for(let n=1;n<=priceSheet.rowCount;n++){
+   const name=String(cellVal(priceSheet.getRow(n).getCell(2))||"").trim().toLowerCase();
+   if(name&&!existingByModel.has(name))existingByModel.set(name,n);
+  }
+  let nextRow=Math.max(priceSheet.rowCount,...Array.from(priceData.children).filter(x=>x.localName==="row").map(x=>Number(x.getAttribute("r"))||0))+1;
+  for(const item of chosenProducts){
+   const model=String(item.sku).trim(),key=model.toLowerCase();
+   const found=existingByModel.get(key),r=found||nextRow++;
+   if(!found)existingByModel.set(key,r);
+   let row=Array.from(priceData.children).find(x=>x.localName==="row"&&Number(x.getAttribute("r"))===r);
+   if(!row){row=priceDoc.createElementNS(ns,"row");row.setAttribute("r",String(r));addSortedRow(priceData,row);}
+   const updates=new Map([["B",[model,"inlineStr"]],["C",[item.pn,"inlineStr"]]]);
+   for(const key of ["fob","smrp","msrp"])if(lookup[key])updates.set(lookup[key],[Number(item[key])||0,"number"]);
+   for(const [letter,[value,type]] of updates){
+    const ref=letter+r,old=Array.from(row.children).find(x=>x.localName==="c"&&x.getAttribute("r")===ref);
+    const style=old?.getAttribute("s")||"";
+    if(old)row.removeChild(old);
+    row.appendChild(makeCell(priceDoc,ref,style,value,type));
+   }
+   const cells=Array.from(row.children).filter(x=>x.localName==="c").sort((a,b)=>columnNumberFromLetters(colLetterFromRef(a.getAttribute("r")))-columnNumberFromLetters(colLetterFromRef(b.getAttribute("r"))));
+   cells.forEach(x=>row.appendChild(x));
+  }
+  updateDimension(priceDoc,nextRow-1,"G");
+  zip.file(pricePath,xtext(priceDoc));
+ }
  const productStart=Math.max(lastContentRow,...dRows.map(rowNum))+3;
  for(let i=0;i<chosenProducts.length;i++){
   const item=chosenProducts[i],r=productStart+i,row=sourceProduct.cloneNode(true);
   row.setAttribute("r",String(r));row.removeAttribute("hidden");
   for(const cell of Array.from(row.children).filter(x=>x.localName==="c")){
    const letter=colLetterFromRef(cell.getAttribute("r"));cell.setAttribute("r",letter+r);
-   for(const formula of Array.from(cell.children).filter(x=>x.localName==="f"))
+   for(const formula of Array.from(cell.children).filter(x=>x.localName==="f")){
     formula.textContent=formula.textContent.replace(/([A-Z]{1,3})([0-9]+)/g,(all,col,num)=>Number(num)===sourceProductNum?col+r:all);
+    Array.from(cell.children).filter(x=>x.localName==="v").forEach(x=>cell.removeChild(x));
+   }
   }
-  for(const [column,value,type] of [[cols.model,item.sku,"inlineStr"],[cols.pn,item.pn,"inlineStr"],[cols.qty,item.qty,"number"],[cols.fob,item.fob,"number"],[cols.smrp,item.smrp,"number"],[cols.msrp,item.msrp,"number"]]){
+  for(const [column,value,type] of [[cols.model,item.sku,"inlineStr"],[cols.pn,item.pn,"inlineStr"],[cols.qty,item.qty,"number"]]){
    if(!column)continue;
    const ref=colLetter(column)+r,old=Array.from(row.children).find(c=>c.localName==="c"&&c.getAttribute("r")===ref);
    const style=old?.getAttribute("s")||"";if(old)row.removeChild(old);
@@ -612,7 +659,7 @@ $("exportBtn").addEventListener("click",async()=>{
   const blob=await buildWorkbookByXml();
   const url=URL.createObjectURL(blob),a=document.createElement("a"),base=(currentDevisName||"Sidev_Devis").replace(/\.(xlsx|xlsm)$/i,"");
   a.href=url;a.download=base+"_Service_Devis.xlsx";a.click();URL.revokeObjectURL(url);
-  status(`已在原 Devis 最后一条记录后空两行添加 ${matches.length} 条服务报价。原有产品、公式、Pricelist、NFR 及其他工作表均保留。`);
+  status(`已生成 ${selectedProducts.length} 条产品、${matches.length} 条服务报价；原模板公式保留，并更新所选产品的查价数据。`);
  }catch(e){status(e.message||String(e),true)}
  finally{renderProducts()}
 });
