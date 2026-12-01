@@ -26,8 +26,21 @@ async function refreshPricing(){
 }
 const priceStatus=(message,error=false)=>{const el=$("priceStatus");el.textContent=message;el.className="status"+(error?" error":"")};
 async function initOwner(){
- try{await refreshPricing();document.querySelector("main").hidden=false;priceStatus(priceRows.length?"价格表已从数据库加载。":"请先选择并上传服务价格表 Excel。")}
- catch(e){$("accessError").textContent=e.message;$("accessError").hidden=false}
+ try{
+  let session=JSON.parse(localStorage.getItem("france-si-session")||"null");
+  if(!session?.access_token){location.replace("../");return;}
+  await refreshPricing();
+  session=JSON.parse(localStorage.getItem("france-si-session")||"null");
+  const profileResponse=await fetch(API+"/auth/v1/user",{headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token}});
+  const profile=profileResponse.ok?await profileResponse.json():null;
+  const isGrace=profile?.email?.toLowerCase()==="grace.wan@yealink.com"&&!!profile.email_confirmed_at;
+  const response=isGrace?null:await fetch(API+"/functions/v1/board/api/session",{headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token}});
+  const scope=isGrace?"devis":response?.ok?(await response.json()).scope:null;
+  if(scope!=="full"&&scope!=="devis")throw new Error("该账号无权访问 Devis 生成器。");
+  if(scope==="devis"){document.querySelector(".panel[aria-labelledby=priceTitle]").hidden=true;document.querySelector(".back").hidden=true;}
+  document.querySelector("main").hidden=false;
+  priceStatus(priceRows.length?"价格表已从数据库加载。":"请先选择并上传服务价格表 Excel。");
+ }catch(e){$("accessError").textContent=e.message;$("accessError").hidden=false}
 }
 initOwner();
 $("uploadPriceBtn").addEventListener("click",async()=>{
@@ -64,8 +77,9 @@ function mergedValue(ws,row,col){
 }
 function findDevisHeader(ws){
  for(let r=1;r<=Math.min(ws.rowCount,40);r++){
-  const a=String(cellVal(ws.getRow(r).getCell(1))||"").toLowerCase();
-  if(a.includes("nom du modèle")||a.includes("nom du modele"))return r;
+  for(let c=1;c<=Math.min(ws.columnCount,40);c++){
+   if(compactHeaderText(cellVal(ws.getRow(r).getCell(c))).includes("nomdumodele"))return r;
+  }
  }
  throw new Error("Devis 工作表中没有找到「Nom du modèle」表头。");
 }
@@ -77,12 +91,13 @@ function isServiceSku(model){
 }
 function readDevisProducts(ws,header){
  const list=[];devisDataRows=[];serviceTemplateRow=0;
+ const cols=getDevisHeaderColumns();
  for(let r=header+1;r<=ws.rowCount;r++){
-  const row=ws.getRow(r),model=cellVal(row.getCell(1)),pn=cellVal(row.getCell(2));
-  if(model!==null&&model!==undefined&&String(model).trim()!==""&&pn!==null&&pn!==undefined&&String(pn).trim()!==""){
+  const row=ws.getRow(r),model=cellVal(row.getCell(cols.model)),pn=cols.pn?cellVal(row.getCell(cols.pn)):"";
+  if(model!==null&&model!==undefined&&String(model).trim()!==""){
    devisDataRows.push(r);
    if(isServiceSku(model)){if(!serviceTemplateRow)serviceTemplateRow=r;continue;}
-   list.push({sourceRow:r,model:String(model).trim(),pn:String(pn).trim(),qty:Math.max(1,Math.floor(num(mergedValue(ws,r,3))||1))});
+   list.push({sourceRow:r,model:String(model).trim(),pn:String(pn??"").trim(),qty:Math.max(1,Math.floor(cols.qty?num(mergedValue(ws,r,cols.qty))||1:1))});
   }
  }
  return list;
@@ -206,7 +221,7 @@ $("scanBtn").addEventListener("click",async()=>{
   if(!priceRows.length)throw new Error("请先上传价格表 Excel 到数据库。");
   const ws=getSheet(devisWb,"Devis");if(!ws)throw new Error("客户文件中没有名为 Devis 的工作表。");
   devisHeaderRow=findDevisHeader(ws);products=readDevisProducts(ws,devisHeaderRow);
-  if(!products.length&&$("serviceType").value==="ams")throw new Error("Devis 中没有读取到产品行（需要型号和产品 PN 两列都有内容）。");
+  if(!products.length&&$("serviceType").value==="ams")throw new Error("Devis 中没有读取到产品型号。");
   runMatch();
  }catch(e){status(e.message||String(e),true)}
 });
@@ -350,13 +365,13 @@ function getDevisHeaderColumns(){
   const text=normalizeHeaderText(raw);
   if(text)map[c]={text,compact:compactHeaderText(raw),raw:String(raw)};
  }
- const find=(predicate,label,required=true)=>{
+ const find=(predicate,label,required=false)=>{
   const hit=Object.entries(map).find(([c,t])=>predicate(t.text,t.compact));
   if(!hit&&required)throw new Error(`Devis 表头中找不到「${label}」列。已识别表头：${Object.entries(map).map(([c,t])=>`${colLetter(Number(c))}="${t.raw}"`).join(" | ")}`);
   return hit?Number(hit[0]):null;
  };
  return {
-  model:find((t,c)=>c.includes("nomdumodele"),"Nom du modèle"),
+  model:find((t,c)=>c.includes("nomdumodele"),"Nom du modèle",true),
   pn:find((t,c)=>c.includes("referenceproduit"),"Référence produit"),
   qty:find((t,c)=>t.includes("quantite"),"Quantité"),
   fob:find((t,c)=>c.includes("fobstandard"),"FOB standard"),
@@ -367,8 +382,8 @@ function getDevisHeaderColumns(){
   specialFob:find((t,c)=>c.includes("specialfob"),"Special FOB"),
   landed:find((t,c)=>c.includes("coutdebarque"),"Coût débarqué"),
   margin:find((t,c)=>c==="margin"||c.includes("margin"),"Margin"),
-  discountPublic:find((t,c)=>c.includes("remiserevendeur")&&c.includes("prixpublic"),"Remise revendeur Base sur Prix Public",false) ?? (compactHeaderText(cellVal(row.getCell(11)))==="margin" && compactHeaderText(cellVal(row.getCell(14))).includes("prixrevendeur") ? 12 : null),
-  discountSmrp:find((t,c)=>c.includes("remiserevendeur")&&c.includes("smrp"),"Remise revendeur Base sur SMRP",false) ?? (compactHeaderText(cellVal(row.getCell(11)))==="margin" && compactHeaderText(cellVal(row.getCell(14))).includes("prixrevendeur") ? 13 : null),
+  discountPublic:find((t,c)=>c.includes("remiserevendeur")&&c.includes("prixpublic"),"Remise revendeur Base sur Prix Public"),
+  discountSmrp:find((t,c)=>c.includes("remiserevendeur")&&c.includes("smrp"),"Remise revendeur Base sur SMRP"),
   resellerPrice:find((t,c)=>c.includes("prixrevendeur"),"Prix revendeur"),
   lastCol:Math.max(...Object.keys(map).map(Number),14)
  };
@@ -383,7 +398,7 @@ function columnNumberFromLetters(letters){
 async function buildWorkbookByXml(){
  if(!window.JSZip)throw new Error("Excel XML 处理组件加载失败，请联网刷新网页后重试。");
  const cols=getDevisHeaderColumns();
- if(!cols.discountPublic || !cols.discountSmrp)throw new Error("Devis 缺少折扣列，请确认 L/M 列为 Prix Public / SMRP 折扣。");
+
  // Work on the exact uploaded workbook package so every original sheet, style, formula and hidden state is retained.
  const zip=await JSZip.loadAsync(devisFileBuffer);
  const workbookPath="xl/workbook.xml",relsPath="xl/_rels/workbook.xml.rels";
@@ -408,7 +423,7 @@ async function buildWorkbookByXml(){
    if(v!==null&&v!==undefined&&v!==""){hasContent=true;break;}
   }
   if(hasContent)lastContentRow=r;
-  if(!styleSourceNum&&cellVal(row.getCell(cols.model))&&cellVal(row.getCell(cols.pn)))styleSourceNum=r;
+  if(!styleSourceNum&&cellVal(row.getCell(cols.model)))styleSourceNum=r;
  }
  if(!styleSourceNum)throw new Error("Devis 中没有可用于复制格式的产品行，请检查产品清单。");
  const template=dRows.find(x=>rowNum(x)===styleSourceNum);
@@ -455,18 +470,34 @@ async function buildWorkbookByXml(){
   replaceValue(cols.model,m.selected.sku,"inlineStr");
   replaceValue(cols.pn,m.selected.pn,"inlineStr");
   replaceValue(cols.qty,m.qty);
-  // Write the three prices directly into the columns identified from the Devis headers.
   replaceValue(cols.fob,m.selected.fob);
   replaceValue(cols.smrp,m.selected.smrp);
   replaceValue(cols.msrp,m.selected.msrp);
   replaceValue(cols.support,0);
-  replaceFormula(cols.supportPct,`${colLetter(cols.support)}${r}/${colLetter(cols.fob)}${r}`);
-  replaceFormula(cols.specialFob,`${colLetter(cols.fob)}${r}-${colLetter(cols.support)}${r}`);
-  replaceFormula(cols.landed,`${colLetter(cols.specialFob)}${r}/1.14`);
+  if(cols.supportPct && cols.support && cols.fob)replaceFormula(cols.supportPct,`${colLetter(cols.support)}${r}/${colLetter(cols.fob)}${r}`);
+  if(cols.specialFob){
+   if(cols.fob)replaceFormula(cols.specialFob,cols.support?`${colLetter(cols.fob)}${r}-${colLetter(cols.support)}${r}`:`${colLetter(cols.fob)}${r}`);
+   else replaceValue(cols.specialFob,m.selected.fob);
+  }
+  if(cols.landed){
+   if(cols.specialFob)replaceFormula(cols.landed,`${colLetter(cols.specialFob)}${r}/1.14`);
+   else if(cols.fob)replaceFormula(cols.landed,`${colLetter(cols.fob)}${r}/1.14`);
+   else replaceValue(cols.landed,m.selected.fob/1.14);
+  }
   replaceValue(cols.margin,0);
-  replaceFormula(cols.discountPublic,`(${colLetter(cols.msrp)}${r}-${colLetter(cols.resellerPrice)}${r})/${colLetter(cols.msrp)}${r}`);
-  replaceFormula(cols.discountSmrp,`(${colLetter(cols.smrp)}${r}-${colLetter(cols.resellerPrice)}${r})/${colLetter(cols.smrp)}${r}`);
-  replaceFormula(cols.resellerPrice,`${colLetter(cols.landed)}${r}/(1-${colLetter(cols.margin)}${r})`);
+  if(cols.resellerPrice){
+   const base=cols.landed?`${colLetter(cols.landed)}${r}`:cols.specialFob?`${colLetter(cols.specialFob)}${r}/1.14`:cols.fob?`${colLetter(cols.fob)}${r}/1.14`:null;
+   if(base)replaceFormula(cols.resellerPrice,cols.margin?`(${base})/(1-${colLetter(cols.margin)}${r})`:base);
+   else replaceValue(cols.resellerPrice,m.selected.fob/1.14);
+  }
+  if(cols.discountPublic){
+   if(cols.msrp&&cols.resellerPrice)replaceFormula(cols.discountPublic,`(${colLetter(cols.msrp)}${r}-${colLetter(cols.resellerPrice)}${r})/${colLetter(cols.msrp)}${r}`);
+   else if(m.selected.msrp)replaceValue(cols.discountPublic,(m.selected.msrp-m.selected.fob/1.14)/m.selected.msrp);
+  }
+  if(cols.discountSmrp){
+   if(cols.smrp&&cols.resellerPrice)replaceFormula(cols.discountSmrp,`(${colLetter(cols.smrp)}${r}-${colLetter(cols.resellerPrice)}${r})/${colLetter(cols.smrp)}${r}`);
+   else if(m.selected.smrp)replaceValue(cols.discountSmrp,(m.selected.smrp-m.selected.fob/1.14)/m.selected.smrp);
+  }
   // SpreadsheetML requires cells ordered by column.
   const cells=Array.from(row.children).filter(x=>x.localName==="c");
   cells.sort((a,b)=>columnNumberFromLetters(colLetterFromRef(a.getAttribute("r")))-columnNumberFromLetters(colLetterFromRef(b.getAttribute("r"))));
