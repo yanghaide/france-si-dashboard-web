@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>服务 Devis 生成器 · Yealink</title>
 <meta name="description" content="从客户 Devis 匹配 Yealink AMS 和 Partner PrimeCare 服务，导出包含原有工作表的报价文件。">
-<link rel="stylesheet" href="./service-devis.css?v=20261201-quote-buttons"></head>
+<link rel="stylesheet" href="./service-devis.css?v=20261201-quote-mode-clean"></head>
 <body>
 <header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>Service Devis</span></a><div style="display:flex;align-items:center;gap:12px"><a class="back" href="/">返回 SI 看板</a><button id="logout" type="button" style="background:transparent;color:white;border:1px solid #ffffff66;padding:7px 12px;font-size:14px">退出登录</button></div></div></header>
 <p id="accessError" class="status error" hidden style="max-width:900px;margin:30px auto">正在验证访问权限…</p>
@@ -33,11 +33,11 @@
 </section>
 
 <section class="panel" aria-labelledby="optionsTitle">
-<div class="panel-head"><span class="panel-num">02</span><div><h2 id="optionsTitle">设置报价内容</h2><p>AMS 自动匹配；PrimeCare 手动搜索并添加服务 SKU</p></div></div>
+<div class="panel-head"><span class="panel-num">02</span><div><h2 id="optionsTitle">设置报价内容</h2><p id="optionsSubtitle">搜索产品并添加报价；需要服务时再选择服务类型</p></div></div>
 <div class="controls">
  <div class="field quote-choice"><label>报价类型</label><div class="quote-buttons" role="group" aria-label="报价类型"><button type="button" data-quote-mode="product" aria-pressed="false">产品</button><button type="button" data-quote-mode="service" aria-pressed="false">服务</button><button type="button" data-quote-mode="both" aria-pressed="true">产品＋服务</button></div><select id="quoteMode" hidden aria-label="当前报价类型"><option value="product">产品</option><option value="service">服务</option><option value="both" selected>产品＋服务</option></select></div>
- <div class="field"><label for="serviceType">服务类型</label><select id="serviceType"><option value="ams">AMS – Extended Warranty</option><option value="primecare">Partner PrimeCare</option></select></div>
- <div class="field"><label for="defaultTerm">默认服务期限</label><select id="defaultTerm"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
+ <div class="field" id="serviceTypeField"><label for="serviceType">服务类型</label><select id="serviceType"><option value="ams">AMS – Extended Warranty</option><option value="primecare">Partner PrimeCare</option></select></div>
+ <div class="field" id="defaultTermField"><label for="defaultTerm">默认服务期限</label><select id="defaultTerm"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
 </div>
 <div class="hint" id="termHint">AMS 根据产品匹配；PrimeCare 在读取 Devis 后手动添加。</div>
 <div class="actions"><button id="scanBtn" type="button" disabled>读取 Devis 并匹配服务</button><button class="secondary" id="resetBtn" type="button">重置</button></div>
@@ -57,8 +57,8 @@
 
 </div>
 <div class="actions"><button id="exportBtn" class="export" type="button">导出产品 / 服务报价 Excel</button></div>
-<div class="hint">仅显示有服务 SKU 的产品。可删除、添加或重复添加服务行。导出时在原 Devis 最后一条记录后空两行追加服务报价，不创建新工作表。</div>
+<div class="hint" id="resultHint">导出时在原 Devis 最后一条记录后空两行追加报价，保留原有工作表与公式。</div>
 </section>
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
-<script src="./service-devis.js?v=20261201-quote-buttons"></script></body></html>
+<script src="./service-devis.js?v=20261201-quote-mode-clean"></script></body></html>
