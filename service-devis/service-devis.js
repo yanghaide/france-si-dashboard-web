@@ -39,6 +39,13 @@ async function initOwner(){
   priceStatus(priceRows.length?"价格表已从数据库加载。":"请先选择并上传服务价格表 Excel。");
  }catch(e){$("accessError").textContent=e.message;$("accessError").hidden=false}
 }
+$("logout").addEventListener("click",async()=>{
+ let session;try{session=JSON.parse(localStorage.getItem("france-si-session")||"null")}catch{}
+ localStorage.removeItem("france-si-session");
+ if(session?.access_token)await fetch(API+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token}}).catch(()=>{});
+ location.replace("../");
+});
+addEventListener("storage",event=>{if(event.key==="france-si-session"&&!event.newValue)location.replace("../")});
 initOwner();
 $("uploadPriceBtn").addEventListener("click",async()=>{
  const f=$("priceFile").files[0];if(!f){priceStatus("请先选择服务价格表 Excel。",true);return}
