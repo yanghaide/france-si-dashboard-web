@@ -214,7 +214,7 @@ function money(v){return Number(v||0).toLocaleString("fr-FR",{minimumFractionDig
 function skuOptions(m){return m.candidates.map((x,i)=>`<option value="${i}" ${x.sku===m.selected.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}
 function renderProducts(){
  const mode=$("quoteMode").value;
- $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";
+ $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";
  $("productOptions").innerHTML=priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}"></option>`).join("");
  $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td><td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td><td><button data-product-remove="${i}" type="button">删除</button></td></tr>`).join("");
  $("exportBtn").disabled=mode==="product"?!selectedProducts.length:mode==="both"?!selectedProducts.length&&!matches.length:!matches.length;
