@@ -219,7 +219,7 @@ function renderProducts(){
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
  $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";
  $("serviceTypeField").hidden=mode==="product";$("defaultTermField").hidden=mode==="product";$("termHint").hidden=mode==="product";$("scanBtn").hidden=mode==="product";$("resultIntro").hidden=mode==="product";
- $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，调整数量后导出报价。":mode==="service"?"选择服务类型，读取 Devis 后添加服务报价。":"搜索产品并添加报价；选择服务类型后读取 Devis 匹配服务。";
+ $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，上传 Devis Excel 后导出报价。":mode==="service"?"选择服务类型，读取 Devis 后添加服务报价。":"搜索产品并添加报价；选择服务类型后读取 Devis 匹配服务。";
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
  $("resultHint").textContent=mode==="product"?"导出时在原 Devis 后追加产品报价，保留工作表及公式。":"导出时在原 Devis 后追加报价，保留工作表及公式。";
  $("productOptions").innerHTML=priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}"></option>`).join("");
@@ -659,7 +659,17 @@ async function buildWorkbookByXml(){
 $("exportBtn").addEventListener("click",async()=>{
  try{
   if(!selectedProducts.length&&(!matches.length||$("quoteMode").value==="product")||$("quoteMode").value==="service"&&!matches.length)throw new Error("请先添加所选报价内容。");
-  $("exportBtn").disabled=true;status("正在原 Devis 中定位最后一条记录，并空两行添加服务报价…");
+  if(!devisWb||!devisFileBuffer){
+   const file=$("devisFile").files[0];
+   if(!file)throw new Error("请先上传客户 Devis Excel，然后再导出。产品已添加，上传后可以直接导出。");
+   await loadLibrary("exceljs");
+   const buffer=await file.arrayBuffer(),workbook=new ExcelJS.Workbook();
+   await workbook.xlsx.load(buffer);
+   const sheet=getSheet(workbook,"Devis");if(!sheet)throw new Error("上传文件中找不到 Devis 工作表。");
+   const header=findDevisHeader(sheet);
+   devisWb=workbook;devisFileBuffer=buffer;devisHeaderRow=header;currentDevisName=file.name;
+  }
+  $("exportBtn").disabled=true;status("正在原 Devis 中定位最后一条记录，并空两行添加报价…");
   const blob=await buildWorkbookByXml();
   const url=URL.createObjectURL(blob),a=document.createElement("a"),base=(currentDevisName||"Sidev_Devis").replace(/\.(xlsx|xlsm)$/i,"");
   a.href=url;a.download=base+"_Service_Devis.xlsx";a.click();URL.revokeObjectURL(url);
