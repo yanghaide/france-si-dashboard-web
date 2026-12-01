@@ -101,12 +101,19 @@ function mergedValue(ws,row,col){
  }return v;
 }
 function findDevisHeader(ws){
+ let candidate=0,best=0,first=0;
  for(let r=1;r<=Math.min(ws.rowCount,40);r++){
+  let score=0;
+  const firstText=compactHeaderText(cellVal(ws.getRow(r).getCell(1)));
+  if(firstText&&!first)first=r;
   for(let c=1;c<=Math.min(ws.columnCount,40);c++){
-   if(compactHeaderText(cellVal(ws.getRow(r).getCell(c))).includes("nomdumodele"))return r;
+   const text=compactHeaderText(cellVal(ws.getRow(r).getCell(c)));
+   if(text.includes("nomdumodele"))return r;
+   if(/^(quantite|qty|quantity|smrp|msrp|margin)$/.test(text)||/referenceproduit|prixpublic|prixrevendeur|fobstandard|supportyealink|remiserevendeur/.test(text))score++;
   }
+  if(score>best){best=score;candidate=r;}
  }
- throw new Error("Devis 工作表中没有找到「Nom du modèle」表头。");
+ return candidate||first||1;
 }
 function isServiceSku(model){
  const text=String(model||"").trim();
@@ -396,7 +403,7 @@ function getDevisHeaderColumns(){
   return hit?Number(hit[0]):null;
  };
  return {
-  model:find((t,c)=>c.includes("nomdumodele"),"Nom du modèle",true),
+  model:find((t,c)=>c.includes("nomdumodele"),"Nom du modèle")||1,
   pn:find((t,c)=>c.includes("referenceproduit"),"Référence produit"),
   qty:find((t,c)=>t.includes("quantite"),"Quantité"),
   fob:find((t,c)=>c.includes("fobstandard"),"FOB standard"),
