@@ -404,7 +404,7 @@ function getDevisHeaderColumns(){
  };
  return {
   model:find((t,c)=>c.includes("nomdumodele"),"Nom du modèle")||1,
-  pn:find((t,c)=>c.includes("referenceproduit"),"Référence produit"),
+  pn:find((t,c)=>c.includes("referenceproduit"),"Référence produit")||(Math.max(ws.columnCount,ws.actualColumnCount)>=2?2:null),
   qty:find((t,c)=>t.includes("quantite"),"Quantité"),
   fob:find((t,c)=>c.includes("fobstandard"),"FOB standard"),
   smrp:find((t,c)=>c==="smrp"||c.startsWith("smrp"),"SMRP"),
