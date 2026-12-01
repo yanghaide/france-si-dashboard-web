@@ -385,7 +385,7 @@ function getDevisHeaderColumns(){
   discountPublic:find((t,c)=>c.includes("remiserevendeur")&&c.includes("prixpublic"),"Remise revendeur Base sur Prix Public"),
   discountSmrp:find((t,c)=>c.includes("remiserevendeur")&&c.includes("smrp"),"Remise revendeur Base sur SMRP"),
   resellerPrice:find((t,c)=>c.includes("prixrevendeur"),"Prix revendeur"),
-  lastCol:Math.max(...Object.keys(map).map(Number),14)
+  lastCol:Math.max(...Object.keys(map).map(Number),1)
  };
 }
 function colLetter(n){
