@@ -46,7 +46,7 @@ export async function authorizedFetch(path, args = {}) {
   return response;
 }
 
-function showLogin() { document.getElementById('login-screen').hidden = false; document.getElementById('dashboard').hidden = true; }
+function showLogin() { document.getElementById('login-screen').hidden = false; document.getElementById('dashboard').hidden = true; document.getElementById('login-logout').hidden = !readSession(); }
 function showDashboard() { document.getElementById('login-screen').hidden = true; document.getElementById('dashboard').hidden = false; }
 
 export async function ready() {
@@ -82,14 +82,16 @@ export async function ready() {
     }catch(e){message.textContent=e.message}
     finally{button.disabled=false}
   });
-  document.getElementById('logout').addEventListener('click', async () => {
-    const current = readSession();
+  const logout=async()=>{
+    const current=readSession();
     localStorage.removeItem(storageKey);
-    if (current?.access_token) await fetch(config.url + '/auth/v1/logout?scope=local', {
-      method: 'POST', headers: { apikey: config.key, Authorization: 'Bearer ' + current.access_token },
-    }).catch(() => {});
-    location.reload();
-  });
+    if(current?.access_token) await fetch(config.url+'/auth/v1/logout?scope=local',{
+      method:'POST',headers:{apikey:config.key,Authorization:'Bearer '+current.access_token},
+    }).catch(()=>{});
+    location.replace(config.siteUrl||'/');
+  };
+  document.getElementById('logout').addEventListener('click',logout);
+  document.getElementById('login-logout').addEventListener('click',logout);
   addEventListener('storage', event => { if (event.key === storageKey && !event.newValue) location.reload(); });
   try {
     const active=await session();
