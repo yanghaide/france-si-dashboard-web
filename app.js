@@ -1,4 +1,4 @@
-import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261201-board-speed';
+import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261201-board-cache';
 await ready();
 const projectStages = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', '丢单', '搁置', '其他'];
 const projectWinLabel = value => value === '是' ? '已赢单' : '未赢单';
@@ -451,6 +451,28 @@ const element = id => document.getElementById(id);
 const details = element('details');
 const pageSize = 14;
 const state = { ready: false, tab: 'si', active: null, trigger: null, data: null, detailHistory: [], dataVersion: 0, loadSerial: 0, pendingWrites: 0 };
+const boardCacheKey=()=>{
+  try{
+    const session=JSON.parse(localStorage.getItem('france-si-session')||'null');
+    return session?.user?.id ? 'france-si-board-cache:'+session.user.id+':'+accessScope : '';
+  }catch{return ''}
+};
+const syncStatus=message=>{
+  const output=document.getElementById('board-sync-status');
+  output.textContent=message;output.hidden=!message;
+};
+function showCachedBoard(){
+  const key=boardCacheKey();
+  if(!key)return false;
+  try{
+    const cached=JSON.parse(sessionStorage.getItem(key)||'null');
+    if(!cached?.data||Date.now()-cached.savedAt>24*60*60*1000)return false;
+    applyBoardData(cached.data,true);
+    syncStatus('显示上次数据，正在同步最新内容…');
+    return true;
+  }catch{sessionStorage.removeItem(key);return false}
+}
+
 const boards = {
   si: {
     prefix: '', rows: [], page: 1, searchId: 'search', title: '客户列表',
@@ -786,10 +808,14 @@ async function loadBoard() {
   if (state.pendingWrites || serial !== state.loadSerial || version !== state.dataVersion) return false;
   data.changeVersions = state.data?.changeVersions || {};
   applyBoardData(data);
+  syncStatus('');
   return true;
 }
 
-function applyBoardData(data) {
+function applyBoardData(data, fromCache=false) {
+  if(!fromCache){
+    try{const key=boardCacheKey();if(key)sessionStorage.setItem(key,JSON.stringify({savedAt:Date.now(),data}));}catch{}
+  }
   state.data = data;
   const clients = data.clients.map(row => ({ ...row, searchText: fold([
     row.name, ...row.aliases, row.city, row.sales, row.type, row.tier, row.distributor,
@@ -1055,7 +1081,11 @@ function initApp() {
     if (retry !== undefined) loadBoard().catch(loadError);
   });
   initKpi();
-  loadBoard().catch(loadError);
+  const cached=showCachedBoard();
+  loadBoard().catch(error=>{
+    if(cached||state.ready)syncStatus('同步失败，当前显示上次数据。');
+    else loadError(error);
+  });
 }
 
 const recordPickers = new WeakMap();
