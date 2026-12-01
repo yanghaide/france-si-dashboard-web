@@ -38,6 +38,9 @@ async function refreshPricing(){
  if(!data.filename){matches=[];$("resultPanel").classList.add("hide")}
 }
 const priceStatus=(message,error=false)=>{const el=$("priceStatus");el.textContent=message;el.className="status"+(error?" error":"")};
+// Start downloading spreadsheet components while permission and pricing requests run.
+void loadLibrary("exceljs").catch(()=>{});
+void loadLibrary("jszip").catch(()=>{});
 async function initOwner(){
  try{
   let session=JSON.parse(localStorage.getItem("france-si-session")||"null");
