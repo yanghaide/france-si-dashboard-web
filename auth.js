@@ -55,47 +55,8 @@ export async function ready() {
   const email = document.getElementById('login-email');
   const password=document.getElementById('login-password');
   const setForm=document.getElementById('set-password-form');
-  const loginWithPassword=async value=>{
-    const fresh=await authCall('token?grant_type=password',{email:email.value.trim().toLowerCase(),password:value});
-    fresh.expires_at=Date.now()/1000+fresh.expires_in;storeSession(fresh);location.reload();
-  };
-  form.addEventListener('submit',async event=>{
-    event.preventDefault();error.textContent='';
-    if(!email.reportValidity())return;
-    if(!password.value){form.hidden=true;setForm.hidden=false;document.getElementById('new-password').focus();return;}
-    const button=document.getElementById('password-login');button.disabled=true;
-    try{await loginWithPassword(password.value)}
-    catch{error.textContent='邮箱或密码错误，请重试。首次登录请将密码留空。';}
-    finally{button.disabled=false}
-  });
-  document.getElementById('back-login').addEventListener('click',()=>{setForm.hidden=true;form.hidden=false});
-  setForm.addEventListener('submit',async event=>{
-    event.preventDefault();const message=document.getElementById('set-password-error'),next=document.getElementById('new-password').value;
-    message.textContent='';
-    if(next!==document.getElementById('confirm-password').value){message.textContent='两次密码不一致。';return}
-    const button=event.submitter;button.disabled=true;
-    try{
-      const response=await fetch(config.url+'/functions/v1/access-admin/claim',{method:'POST',headers:{apikey:config.key,'Content-Type':'application/json'},body:JSON.stringify({email:email.value.trim().toLowerCase(),password:next})});
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok)throw Error(data.error||'设置密码失败。');
-      await loginWithPassword(next);
-    }catch(e){message.textContent=e.message}
-    finally{button.disabled=false}
-  });
-  const logout=async()=>{
-    const current=readSession();
-    localStorage.removeItem(storageKey);
-    if(current?.access_token) await fetch(config.url+'/auth/v1/logout?scope=local',{
-      method:'POST',headers:{apikey:config.key,Authorization:'Bearer '+current.access_token},
-    }).catch(()=>{});
-    location.replace(config.siteUrl||'/');
-  };
-  document.getElementById('logout').addEventListener('click',logout);
-  document.getElementById('login-logout').addEventListener('click',logout);
-  addEventListener('storage', event => { if (event.key === storageKey && !event.newValue) location.reload(); });
-  try {
-    const active=await session();
-    if (active) {
+  const progress=document.getElementById('login-progress');
+  const enter=async active=>{
       const permit=await fetch(config.url+'/functions/v1/access-admin/resolve',{method:'POST',headers:{apikey:config.key,Authorization:'Bearer '+active.access_token}});
       if(!permit.ok)throw Error('该账号未获授权。');
       const permission=await permit.json();
@@ -112,9 +73,51 @@ export async function ready() {
       }
       document.getElementById('devis-link').hidden=!(permission.roles||[]).some(role=>role==='full'||role==='devis');
       document.getElementById('access-link').hidden=!canDeleteRecords;
-      showDashboard(); return;
-    }
-  } catch { /* A cached session can be recovered by signing in again. */ }
-  showLogin();
+      progress.hidden=true;showDashboard(); return;
+  };
+  const loginWithPassword=async value=>{
+    const fresh=await authCall('token?grant_type=password',{email:email.value.trim().toLowerCase(),password:value});
+    fresh.expires_at=Date.now()/1000+fresh.expires_in;storeSession(fresh);form.hidden=true;setForm.hidden=true;progress.hidden=false;await enter(fresh);
+  };
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();error.textContent='';
+    if(!email.reportValidity())return;
+    if(!password.value){form.hidden=true;setForm.hidden=false;document.getElementById('new-password').focus();return;}
+    const button=document.getElementById('password-login');button.disabled=true;
+    try{await loginWithPassword(password.value)}
+    catch(e){progress.hidden=true;form.hidden=false;error.textContent=e.message==='该账号未获授权。'||e.message==='该账号没有看板访问权限。'?e.message:'邮箱或密码错误，请重试。首次登录请将密码留空。';}
+    finally{button.disabled=false}
+  });
+  document.getElementById('back-login').addEventListener('click',()=>{setForm.hidden=true;form.hidden=false});
+  setForm.addEventListener('submit',async event=>{
+    event.preventDefault();const message=document.getElementById('set-password-error'),next=document.getElementById('new-password').value;
+    message.textContent='';
+    if(next!==document.getElementById('confirm-password').value){message.textContent='两次密码不一致。';return}
+    const button=event.submitter;button.disabled=true;
+    try{
+      const response=await fetch(config.url+'/functions/v1/access-admin/claim',{method:'POST',headers:{apikey:config.key,'Content-Type':'application/json'},body:JSON.stringify({email:email.value.trim().toLowerCase(),password:next})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw Error(data.error||'设置密码失败。');
+      await loginWithPassword(next);
+    }catch(e){progress.hidden=true;setForm.hidden=false;message.textContent=e.message}
+    finally{button.disabled=false}
+  });
+  const logout=async()=>{
+    const current=readSession();
+    localStorage.removeItem(storageKey);
+    if(current?.access_token) await fetch(config.url+'/auth/v1/logout?scope=local',{
+      method:'POST',headers:{apikey:config.key,Authorization:'Bearer '+current.access_token},
+    }).catch(()=>{});
+    location.replace(config.siteUrl||'/');
+  };
+  document.getElementById('logout').addEventListener('click',logout);
+  document.getElementById('login-logout').addEventListener('click',logout);
+  addEventListener('storage', event => { if (event.key === storageKey && !event.newValue) location.reload(); });
+  if(readSession()){form.hidden=true;progress.hidden=false;}
+  try {
+    const active=await session();
+    if(active){await enter(active);return;}
+  } catch { /* Expired sessions can be recovered by signing in again. */ }
+  progress.hidden=true;showLogin();form.hidden=false;
   await new Promise(() => {});
 }
