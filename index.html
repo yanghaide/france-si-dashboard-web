@@ -6,10 +6,11 @@
   <meta name="description" content="Yanghai 的法国 SI、项目和 KPI 看板">
   <title>法国中腰部SI推进看板</title>
   <link rel="stylesheet" href="./app.css">
-  <script src="./app.js" type="module"></script>
+  <script src="./app.js?v=20261201-login-direct" type="module"></script>
 </head>
 <body><section id="login-screen" class="login-screen"><div class="login-card">
 <h1>法国 SI 推进看板</h1>
+<p id="login-progress" class="minor" role="status" hidden>正在验证权限并进入页面…</p>
 <form id="login-form"><label for="login-email">登录邮箱</label><input id="login-email" type="email" autocomplete="username" required placeholder="请输入已授权邮箱">
 <label for="login-password">密码</label><input id="login-password" type="password" autocomplete="current-password" placeholder="首次登录请留空">
 <p class="minor">首次登录密码留空，随后设置你的密码。</p><p id="login-error" class="error" role="alert"></p><button id="password-login" type="submit" class="primary">登录</button></form>
