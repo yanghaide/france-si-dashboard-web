@@ -1,6 +1,17 @@
 import { config } from './config.js';
 
 const storageKey = 'france-si-session';
+const boardRegion='eu-west-3';
+async function regionalFetch(url, options, retry=false) {
+  const target=new URL(url);
+  target.searchParams.set('forceFunctionRegion',boardRegion);
+  try{
+    const response=await fetch(target,options);
+    if(!retry||![502,503,504].includes(response.status))return response;
+  }catch(error){if(!retry)throw error;}
+  return fetch(url,options);
+}
+
 const readSession = () => { try { return JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch { return null; } };
 const storeSession = session => localStorage.setItem(storageKey, JSON.stringify(session));
 let activeRefresh;
@@ -38,7 +49,7 @@ export async function authorizedFetch(path, args = {}) {
   const headers = new Headers(args.headers);
   headers.set('Authorization', 'Bearer ' + current.access_token);
   headers.set('apikey', config.key);
-  const response = await fetch(config.url + '/functions/v1/board' + path, { ...args, headers });
+  const response = await regionalFetch(config.url + '/functions/v1/board' + path, { ...args, headers }, !args.method || args.method === 'GET');
   if (response.status === 401) {
     localStorage.removeItem(storageKey);
     showLogin();
@@ -57,7 +68,7 @@ export async function ready() {
   const setForm=document.getElementById('set-password-form');
   const progress=document.getElementById('login-progress');
   const enter=async active=>{
-      const permit=await fetch(config.url+'/functions/v1/access-admin/resolve',{method:'POST',headers:{apikey:config.key,Authorization:'Bearer '+active.access_token}});
+      const permit=await regionalFetch(config.url+'/functions/v1/access-admin/resolve',{method:'POST',headers:{apikey:config.key,Authorization:'Bearer '+active.access_token}},true);
       if(!permit.ok)throw Error('该账号未获授权。');
       const permission=await permit.json();
       if(permission.scope==='devis'){location.replace('./service-devis/');await new Promise(()=>{});}
