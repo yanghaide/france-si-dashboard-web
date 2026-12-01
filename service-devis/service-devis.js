@@ -218,6 +218,10 @@ function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
  $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";
+ $("serviceTypeField").hidden=mode==="product";$("defaultTermField").hidden=mode==="product";$("termHint").hidden=mode==="product";$("scanBtn").hidden=mode==="product";$("resultIntro").hidden=mode==="product";
+ $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，调整数量后导出报价。":mode==="service"?"选择服务类型，读取 Devis 后添加服务报价。":"搜索产品并添加报价；选择服务类型后读取 Devis 匹配服务。";
+ $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
+ $("resultHint").textContent=mode==="product"?"导出时在原 Devis 后追加产品报价，保留工作表及公式。":"导出时在原 Devis 后追加报价，保留工作表及公式。";
  $("productOptions").innerHTML=priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}"></option>`).join("");
  $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td><td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td><td><button data-product-remove="${i}" type="button">删除</button></td></tr>`).join("");
  $("exportBtn").disabled=mode==="product"?!selectedProducts.length:mode==="both"?!selectedProducts.length&&!matches.length:!matches.length;
