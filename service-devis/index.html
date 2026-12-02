@@ -26,7 +26,8 @@
 
 <section class="panel" aria-labelledby="uploadTitle">
 <div class="panel-head"><span class="panel-num">01</span><div><h2 id="uploadTitle">当前使用的价格表</h2><p>当前价格表：<strong id="visiblePriceName">正在读取…</strong></p></div></div>
-
+<div class="actions"><a id="downloadDevisTemplate" href="./devis-blank-template.base64" download="Devis_Template.xlsx" style="display:inline-block;color:#1660b8;text-decoration:underline;padding:8px 0">下载 Devis Excel 模板</a></div>
+<div id="templateDownloadStatus" class="status" role="status" aria-live="polite"></div>
 </section>
 
 <section class="panel" aria-labelledby="optionsTitle">
@@ -63,4 +64,4 @@
 </section>
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
-<script src="./service-devis.js?v=20261202-smrp-margin"></script></body></html>
+<script src="./service-devis.js?v=20261202-template-download"></script></body></html>
