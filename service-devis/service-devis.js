@@ -236,8 +236,7 @@ function makeMatch(product,term){
 }
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function money(v){return Number(v||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})}
-function serviceTerm(item){return Number(item.term)||Number(String(item.sku||"").match(/(?:^|[- ])(\d)\s*(?:YEAR|Y)(?:$|[- ])/i)?.[1])||0}
-function skuOptions(m){return m.candidates.map((x,i)=>`<option value="${i}" ${x.sku===m.selected.sku?"selected":""}>${serviceTerm(x)?serviceTerm(x)+" 年 · ":""}${escapeHtml(x.sku)}</option>`).join("")}
+function skuOptions(m){return m.candidates.map((x,i)=>`<option value="${i}" ${x.sku===m.selected.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}
 function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
@@ -299,13 +298,13 @@ $("productBody").addEventListener("change",e=>{
 $("productBody").addEventListener("click",e=>{if(e.target.dataset.productRemove!==undefined){selectedProducts.splice(+e.target.dataset.productRemove,1);resetCombinedMatches();renderProducts();}});
 function refreshResult(){
  const body=$("resultBody");body.innerHTML="";
- $("resultHead").innerHTML="<tr><th>产品型号</th><th>原 PN</th><th>原数量</th><th>服务 SKU（可切换期限）</th><th>期限</th><th>服务 PN</th><th>服务数量</th><th>FOB (USD)</th><th>SMRP (€)</th><th>Prix Public (€)</th><th>操作</th></tr>";
+ $("resultHead").innerHTML="<tr><th>产品型号</th><th>原 PN</th><th>原数量</th><th>服务 SKU（可切换期限）</th><th>服务 PN</th><th>服务数量</th><th>FOB (USD)</th><th>SMRP (€)</th><th>Prix Public (€)</th><th>操作</th></tr>";
  $("resultPanel").classList.remove("hide");$("countTag").textContent=`${matches.length} 项`;
  $("exportBtn").disabled=matches.length===0;
  matches.forEach((m,i)=>{
   const tr=document.createElement("tr");
   tr.innerHTML=`<td>${escapeHtml(m.product.model)}</td><td>${escapeHtml(m.product.pn)}</td><td>${m.product.qty}</td>
-   <td><select class="sku-choice" data-i="${i}">${skuOptions(m)}</select></td><td class="service-term">${serviceTerm(m.selected)?serviceTerm(m.selected)+" 年":"未标注"}</td>
+   <td><select class="sku-choice" data-i="${i}">${skuOptions(m)}</select></td>
    <td class="service-pn">${escapeHtml(m.selected.pn)}</td>
    <td><input class="service-qty" data-i="${i}" type="number" min="1" step="1" value="${m.qty}"></td>
    <td class="fob">${money(m.selected.fob)}</td><td class="smrp">${money(m.selected.smrp)}</td><td class="msrp">${money(m.selected.msrp)}</td>
@@ -321,7 +320,7 @@ function refreshResult(){
  $("addRowBtn").disabled=!searchRows.length;
  document.querySelectorAll(".sku-choice").forEach(el=>el.addEventListener("change",e=>{
   const m=matches[+e.target.dataset.i];m.selected=m.candidates[+e.target.value];const tr=e.target.closest("tr");
-  tr.querySelector(".service-term").textContent=serviceTerm(m.selected)?serviceTerm(m.selected)+" 年":"未标注";tr.querySelector(".service-pn").textContent=m.selected.pn;tr.querySelector(".fob").textContent=money(m.selected.fob);tr.querySelector(".smrp").textContent=money(m.selected.smrp);tr.querySelector(".msrp").textContent=money(m.selected.msrp);
+  tr.querySelector(".service-pn").textContent=m.selected.pn;tr.querySelector(".fob").textContent=money(m.selected.fob);tr.querySelector(".smrp").textContent=money(m.selected.smrp);tr.querySelector(".msrp").textContent=money(m.selected.msrp);
  }));
  document.querySelectorAll(".service-qty").forEach(el=>el.addEventListener("change",e=>{const m=matches[+e.target.dataset.i];m.qty=Math.max(1,Math.floor(num(e.target.value)||1));e.target.value=m.qty}));
  document.querySelectorAll(".remove-row").forEach(el=>el.addEventListener("click",e=>{matches.splice(+e.target.dataset.i,1);refreshResult()}));
