@@ -149,8 +149,8 @@ function readProductPriceSheet(ws){
  if(!hr)throw new Error("Price 工作表缺少 Model、Part Number 或 FOB 列。");
  const cols={};ws.getRow(hr).eachCell((cell,n)=>{cols[n]=String(cellVal(cell)??"").toLowerCase().replace(/\s+/g," ")});
  const col=(part)=>+Object.keys(cols).find(n=>cols[n].includes(part))||0;
- const model=col("model"),pn=col("part number"),fob=+Object.keys(cols).find(n=>cols[n]==="fob")||0,smrp=+Object.keys(cols).find(n=>cols[n].includes("--smrp"))||col("smrp"),msrp=col("list price");
- if(!model||!pn||!fob||!smrp)throw new Error("Price 表缺少产品名称、PN、FOB 或 SMRP。");
+ const model=col("model"),pn=col("part number"),fob=+Object.keys(cols).find(n=>cols[n]==="fob")||0,smrp=+Object.keys(cols).find(n=>cols[n].includes("--smrp"))||col("smrp"),msrp=col("list price"),smrpMargin=col("smrp margin");
+ if(!model||!pn||!fob||!smrp||!smrpMargin)throw new Error("Price 表缺少产品名称、PN、FOB、SMRP 或 SMRP margin。");
  const result=[];
  for(let n=hr+1;n<=ws.rowCount;n++){
   const row=ws.getRow(n),name=String(cellVal(row.getCell(model))??"").trim();
@@ -158,7 +158,7 @@ function readProductPriceSheet(ws){
   const landedFormula=formulaOf(row.getCell(11))||"";
   const factorMatch=landedFormula.match(/\$?D\$?\d+\s*\*\s*(\d+(?:\.\d+)?)\s*\//i);
   const landedFactor=factorMatch?Number(factorMatch[1]):null;
-  result.push({kind:"Product",sku:name,pn:String(cellVal(row.getCell(pn))??"").trim(),fob:num(cellVal(row.getCell(fob))),smrp:num(cellVal(row.getCell(smrp))),msrp:msrp?num(cellVal(row.getCell(msrp))):0,term:0,...(landedFactor?{landedFactor}:{})});
+  result.push({kind:"Product",sku:name,pn:String(cellVal(row.getCell(pn))??"").trim(),fob:num(cellVal(row.getCell(fob))),smrp:num(cellVal(row.getCell(smrp))),msrp:msrp?num(cellVal(row.getCell(msrp))):0,smrpMargin:num(cellVal(row.getCell(smrpMargin))),term:0,...(landedFactor?{landedFactor}:{})});
  }
  return result;
 }
@@ -517,22 +517,36 @@ async function buildWorkbookByXml(){
  const headerNum=devisHeaderRow;
  // Pick an existing populated row as the style template, preferring a visible hardware/service row.
  const sourceWs=getSheet(devisWb,"Devis");
- // Update the original product landed-cost multiplier using its matching Price!K expression.
- if(cols.landed && cols.model){
+ // Update existing product rows from the selected price list while preserving all other cells.
+ if(cols.model && (cols.landed||cols.margin)){
   for(const originalRow of dRows){
    const r=rowNum(originalRow);if(r<=headerNum)continue;
    const model=String(cellVal(sourceWs.getRow(r).getCell(cols.model))||"").trim();
    const pn=cols.pn?String(cellVal(sourceWs.getRow(r).getCell(cols.pn))||"").trim():"";
    const product=priceRows.find(x=>x.kind==="Product"&&norm(x.sku)===norm(model)&&(!pn||String(x.pn).trim()===pn));
-   if(!product||!(Number(product.landedFactor)>0))continue;
-   const ref=colLetter(cols.landed)+r;
-   const xmlCell=Array.from(originalRow.children).find(x=>x.localName==="c"&&x.getAttribute("r")===ref);
-   const formula=xmlCell&&Array.from(xmlCell.children).find(x=>x.localName==="f");
-   if(!formula)continue;
-   const changed=formula.textContent.replace(/(\bI\$?\d+\s*\*\s*)(\d+(?:\.\d+)?)(\s*\/)/i,(all,head,old,tail)=>head+product.landedFactor+tail);
-   if(changed!==formula.textContent){
-    formula.textContent=changed;
-    Array.from(xmlCell.children).filter(x=>x.localName==="v").forEach(x=>xmlCell.removeChild(x));
+   if(!product)continue;
+   if(cols.landed && Number(product.landedFactor)>0){
+    const ref=colLetter(cols.landed)+r;
+    const xmlCell=Array.from(originalRow.children).find(x=>x.localName==="c"&&x.getAttribute("r")===ref);
+    const formula=xmlCell&&Array.from(xmlCell.children).find(x=>x.localName==="f");
+    if(formula){
+     const changed=formula.textContent.replace(/(\bI\$?\d+\s*\*\s*)(\d+(?:\.\d+)?)(\s*\/)/i,(all,head,old,tail)=>head+product.landedFactor+tail);
+     if(changed!==formula.textContent){
+      formula.textContent=changed;
+      Array.from(xmlCell.children).filter(x=>x.localName==="v").forEach(x=>xmlCell.removeChild(x));
+     }
+    }
+   }
+   if(cols.margin && typeof product.smrpMargin==="number" && Number.isFinite(product.smrpMargin)){
+    const ref=colLetter(cols.margin)+r;
+    let xmlCell=Array.from(originalRow.children).find(x=>x.localName==="c"&&x.getAttribute("r")===ref);
+    if(!xmlCell){xmlCell=devisDoc.createElementNS(ns,"c");xmlCell.setAttribute("r",ref);originalRow.appendChild(xmlCell);}
+    xmlCell.removeAttribute("t");
+    Array.from(xmlCell.children).filter(x=>["f","v","is"].includes(x.localName)).forEach(x=>xmlCell.removeChild(x));
+    const formula=devisDoc.createElementNS(ns,"f");formula.textContent=product.smrpMargin+"+5%-$F$2";xmlCell.appendChild(formula);
+    const cells=Array.from(originalRow.children).filter(x=>x.localName==="c");
+    cells.sort((x,y)=>columnNumberFromLetters(colLetterFromRef(x.getAttribute("r")))-columnNumberFromLetters(colLetterFromRef(y.getAttribute("r"))));
+    cells.forEach(x=>originalRow.appendChild(x));
    }
   }
  }
@@ -744,8 +758,8 @@ async function buildNewQuoteWorkbook(){
    put(9,original(9)||`D${r}-G${r}`,fob);
    const landedFactor=Number(item.landedFactor)>0?Number(item.landedFactor):1.02;
    put(10,`I${r}*${landedFactor}/$J$1`,fob*landedFactor/1.14);
-   // The published template contains only Devis; replace the original Pricelist lookup with its zero-margin default.
-   put(11,`5%-$F$2`,0.01);
+   if(typeof item.smrpMargin!=="number"||!Number.isFinite(item.smrpMargin))throw new Error(`价格表中「${item.sku}」缺少 SMRP margin。`);
+   put(11,`${item.smrpMargin}+5%-$F$2`,item.smrpMargin+0.05-0.04);
    put(13,original(13)||`$F$2+$F$4+$F$6`,0.04);
    put(14,original(14)||`E${r}*(1-M${r})`,smrp*0.96);
    put(12,original(12)||`(F${r}-N${r})/F${r}`,(msrp-smrp*0.96)/msrp);
