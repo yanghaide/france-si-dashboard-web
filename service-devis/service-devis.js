@@ -763,6 +763,7 @@ async function buildNewQuoteWorkbook(){
  const rows=selectedProducts.concat($("quoteMode").value==="both"?matches.map(m=>({...m.selected,qty:m.qty,service:true})):[]);
  for(let i=0;i<rows.length;i++){
   const item=rows[i],r=12+i,row=sheet.getRow(r),fob=Number(item.fob),smrp=Number(item.smrp),msrp=Number(item.msrp);
+  row.hidden=false;
   if(!Number.isFinite(fob)||fob<=0||!Number.isFinite(smrp)||smrp<=0||!Number.isFinite(msrp)||msrp<=0)
    throw new Error(`价格表中「${item.sku}」的 FOB、SMRP 或 Prix Public 缺失，请检查当前价格表。`);
   if(r!==12){
