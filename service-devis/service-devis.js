@@ -168,11 +168,13 @@ function readPriceSheet(ws,kind){
  const map={};ws.getRow(hr).eachCell((c,col)=>{const k=String(cellVal(c)??"").trim().toLowerCase();if(k)map[k]=col});
  const findCol=(needle)=>Object.entries(map).find(([k])=>k.includes(needle.toLowerCase()))?.[1];
  const cSku=findCol(kind==="AMS"?"name of ams":"name of primecare"),cPn=findCol("pn"),cFob=findCol("fob(usd)"),cSmrp=findCol("smrp(euro)"),cMsrp=findCol("msrp/list price(euro)"),cModel=findCol(kind==="AMS"?"model":"serie");
- const rows=[];
+ const rows=[];let currentSerie="";
  for(let r=hr+1;r<=ws.rowCount;r++){
-  const row=ws.getRow(r),sku=cellVal(row.getCell(cSku));if(!sku)continue;
+  const row=ws.getRow(r),sku=cellVal(row.getCell(cSku));
+  if(kind==="PrimeCare"&&cModel){const value=cellVal(row.getCell(cModel));if(value!==null&&value!==undefined&&String(value).trim())currentSerie=String(value).trim();}
+  if(!sku)continue;
   const match=String(sku).match(/-(\d)\s*(?:YEAR|Y)$/i);if(!match)continue;
-  rows.push({sku:String(sku).trim(),pn:String(cellVal(row.getCell(cPn))??""),fob:num(cellVal(row.getCell(cFob))),smrp:num(cellVal(row.getCell(cSmrp))),msrp:num(cellVal(row.getCell(cMsrp))),model:String(cellVal(row.getCell(cModel))??""),term:+match[1],kind});
+  rows.push({sku:String(sku).trim(),pn:String(cellVal(row.getCell(cPn))??""),fob:num(cellVal(row.getCell(cFob))),smrp:num(cellVal(row.getCell(cSmrp))),msrp:num(cellVal(row.getCell(cMsrp))),model:kind==="PrimeCare"?currentSerie:String(cellVal(row.getCell(cModel))??""),term:+match[1],kind});
  }
  return rows;
 }
@@ -190,6 +192,30 @@ function hostEligible(productModel,hostModels){
  const p=norm(productModel);
  return (hostModels||[]).some(h=>norm(h)===p||seriesPrefixMatch(productModel,h));
 }
+function primecareSeriesMatches(productModel,serie){
+ const model=String(productModel||"").trim(),source=String(serie||"").trim();
+ if(!model||!source)return false;
+ const names=[norm(model)];
+ const board=model.match(/^MB(\d{2})(Pro)?(?:-|$)/i);
+ if(board)names.push(norm("MeetingBoard "+board[1]+(board[2]?" Pro":"")));
+ const display=model.match(/^MD(\d{2})(?:-|$)/i);
+ if(display)names.push(norm("MeetingDisplay "+display[1]));
+ const parts=source.split(/[\/;,\n]+/);
+ let family="";
+ for(const raw of parts){
+  let part=raw.replace(/\bseries?\b/gi,"").trim();
+  const lead=part.match(/^(MeetingBoard|MeetingDisplay|MVC|ZVC)\b/i);
+  if(lead)family=lead[1];
+  else if(family&&/^\d{2,3}(?:\s+Pro)?$/i.test(part))part=family+" "+part;
+  const token=norm(part);
+  if(token.length<3||/^\d+$/.test(token))continue;
+  if(names.some(name=>name===token||name.startsWith(token)&&(!/\d$/.test(token)||!/^\d/.test(name[token.length]||""))))return true;
+  // "DeskVision A24" in Serie also identifies the shorter quoted model A24.
+  const trailing=part.match(/\b(A\d{2})$/i);
+  if(trailing&&names.some(name=>name.startsWith(norm(trailing[1]))))return true;
+ }
+ return false;
+}
 function eligibleCandidates(product,type){
  if(type==="ams"){
   return priceRows.filter(x=>{
@@ -199,14 +225,8 @@ function eligibleCandidates(product,type){
    return allowed.some(m=>norm(m)===norm(product.model));
   }).sort((a,b)=>a.term-b.term);
  }
- return priceRows.filter(x=>{
-  if(x.kind!=="PrimeCare")return false;
-  const catalog=catalogFor("primecare",x.sku);
-  // Original Yealink tool's hostModels list is the eligibility source.
-  // Fallback to the price workbook's explicit Serie field only when the SKU is not in that catalogue.
-  const allowed=catalog?.hostModels?.length?catalog.hostModels:String(x.model||"").split("/");
-  return hostEligible(product.model,allowed);
- }).sort((a,b)=>a.term-b.term);
+ return priceRows.filter(x=>x.kind==="PrimeCare"&&primecareSeriesMatches(product.model,x.model))
+  .sort((a,b)=>a.term-b.term||a.sku.localeCompare(b.sku));
 }
 function preferred(list,term){return list.find(x=>x.term===term)||list[0]}
 function makeMatch(product,term){
@@ -222,7 +242,7 @@ function renderProducts(){
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
  $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("resetBtn").hidden=mode!=="service";
  $("serviceTypeField").hidden=mode==="product";$("defaultTermField").hidden=mode==="product";$("termHint").hidden=mode==="product";$("scanBtn").hidden=mode==="product";$("resultIntro").hidden=mode==="product";
- $("scanBtn").textContent=mode==="both"?"匹配所选产品的服务":$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis，手动添加 PrimeCare";
+ $("scanBtn").textContent=mode==="both"?"匹配所选产品的服务":$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis 并匹配 PrimeCare";
  $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，直接导出 Excel。":mode==="service"?"上传客户 Devis，读取后添加服务报价。":"搜索并添加产品，再匹配或搜索服务报价。";
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
  $("resultHint").textContent=mode==="service"?"在客户 Devis 后追加服务报价，保留原有工作表与公式。":"按当前价格表生成报价 Excel，产品及服务计算列保留公式。";
@@ -275,20 +295,15 @@ function refreshResult(){
  document.querySelectorAll(".remove-row").forEach(el=>el.addEventListener("click",e=>{matches.splice(+e.target.dataset.i,1);refreshResult()}));
 }
 function runMatch(){
- if($("serviceType").value==="primecare"){
-  matches=[];refreshResult();
-  status("PrimeCare 已读取 Devis，请从下方搜索服务 SKU，手动添加并调整年限与数量。");
-  return;
- }
  const term=+$("defaultTerm").value;
  matches=products.map(p=>makeMatch(p,term)).filter(Boolean);
  refreshResult();
  const no=products.length-matches.length;
- status(`匹配完成：读取 ${products.length} 个原产品；有服务 SKU 的产品 ${matches.length} 项；无对应服务的 ${no} 项已自动排除。可以删除行，也可以从下方添加服务行。`);
+ status(`匹配完成：读取 ${products.length} 个产品；匹配到 ${matches.length} 项${$("serviceType").value==="primecare"?" PrimeCare":" AMS"} 服务；未匹配 ${no} 项。可逐行调整年限，也可手动搜索添加服务。`);
 }
 $("serviceType").addEventListener("change",()=>{
  $("defaultTerm").innerHTML=($("serviceType").value==="ams"?[1,2,3]:[2,3,4,5]).map(n=>`<option value="${n}">${n} 年</option>`).join("");
- $("termHint").textContent=$("serviceType").value==="ams"?"AMS 根据 Devis 产品型号自动匹配，可逐行调整 1/2/3 年。":"PrimeCare 不自动匹配 Devis 产品。读取 Devis 后，请搜索服务 SKU 手动添加，并选择 2/3/4/5 年。";
+ $("termHint").textContent=$("serviceType").value==="ams"?"AMS 根据 Devis 产品型号自动匹配，可逐行调整 1/2/3 年。":"PrimeCare 按价格表 Serie 与产品型号自动匹配，可调整 2/3/4/5 年；也可手动添加。";
  $("scanBtn").textContent=$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis，手动添加 PrimeCare";
  matches=[];$("resultPanel").classList.add("hide");
 });
@@ -301,7 +316,7 @@ $("scanBtn").addEventListener("click",async()=>{
    runMatch();return;
   }
   const df=$("devisFile").files[0];if(!df)throw new Error("请上传客户 Devis。");
-  status($("serviceType").value==="ams"?"正在读取 Devis，并使用数据库价格表匹配…":"正在读取 Devis，准备手动添加 PrimeCare…");
+  status($("serviceType").value==="ams"?"正在读取 Devis，并使用数据库价格表匹配…":"正在读取 Devis 并按 Serie 匹配 PrimeCare…");
   devisWb=new ExcelJS.Workbook();
   devisFileBuffer=await df.arrayBuffer();
   await devisWb.xlsx.load(devisFileBuffer);currentDevisName=df.name;
