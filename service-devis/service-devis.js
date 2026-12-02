@@ -792,3 +792,19 @@ $("exportBtn").addEventListener("click",async()=>{
 });
 $("productResetBtn").addEventListener("click",()=>{selectedProducts=[];matches=[];$("productSearch").value="";$("resultPanel").classList.add("hide");renderProducts();status("");});
 $("resetBtn").addEventListener("click",()=>{devisWb=null;priceWb=null;devisFileBuffer=null;products=[];devisDataRows=[];serviceTemplateRow=0;matches=[];selectedProducts=[];$("devisFile").value="";$("serviceSearch").value="";$("resultPanel").classList.add("hide");status("")});
+
+$("downloadDevisTemplate").addEventListener("click",async event=>{
+ event.preventDefault();
+ const link=event.currentTarget,notice=$("templateDownloadStatus");
+ link.style.pointerEvents="none";notice.textContent="正在准备模板…";
+ try{
+  const response=await fetch("./devis-blank-template.base64");
+  if(!response.ok)throw new Error("模板加载失败，请稍后重试。");
+  const binary=atob((await response.text()).trim()),bytes=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  const url=URL.createObjectURL(new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  const a=document.createElement("a");a.href=url;a.download="Devis_Template.xlsx";document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);notice.textContent="模板下载已开始。";
+ }catch(error){notice.textContent=error.message||String(error)}
+ finally{link.style.pointerEvents=""}
+});
