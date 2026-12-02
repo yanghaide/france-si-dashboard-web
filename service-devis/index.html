@@ -19,7 +19,7 @@
 
 <section class="panel" aria-labelledby="priceTitle">
 <div class="panel-head"><span class="panel-num">价格</span><div><h2 id="priceTitle">数据库价格表</h2><p>当前文件：<strong id="priceName">正在读取…</strong></p></div></div>
-<div class="controls"><div class="field"><label for="priceFile">上传含 Price / AMS / PrimeCare 的价格表 Excel</label><input id="priceFile" type="file" accept=".xlsx,.xlsm"><div class="hint">数据库只保留一份价格表；删除后才可上传新文件。</div></div></div>
+<div class="controls"><div class="field"><label for="priceFile">上传含 Price / AMS / PrimeCare 的价格表 Excel</label><input id="priceFile" type="file" accept=".xlsx,.xlsm"><div class="hint">当前价格表使用 Price（产品）、Warranty-AMS(new)（AMS）和 Partner PrimeCare（PrimeCare）工作表。系统按表头识别服务表；数据库只保留一份文件，更新时请先删除旧文件。</div></div></div>
 <div class="actions"><button id="uploadPriceBtn" type="button">上传到数据库</button><button id="deletePriceBtn" class="secondary" type="button" disabled>删除当前价格表</button></div>
 <div id="priceStatus" class="status" role="status" aria-live="polite"></div>
 </section>
@@ -64,4 +64,4 @@
 </section>
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
-<script src="./service-devis.js?v=20261202-sku-term-only"></script></body></html>
+<script src="./service-devis.js?v=20261202-grace-pricing"></script></body></html>
