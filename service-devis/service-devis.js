@@ -246,18 +246,48 @@ function renderProducts(){
  $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，直接导出 Excel。":mode==="service"?"上传客户 Devis，读取后添加服务报价。":"先添加产品，再选择下方服务类型与期限。";
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
  $("resultHint").textContent=mode==="service"?"在客户 Devis 后追加服务报价，保留原有工作表与公式。":"按当前价格表生成报价 Excel，产品及服务计算列保留公式。";
- $("productOptions").innerHTML=priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}"></option>`).join("");
+
  $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td><td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td><td><button data-product-remove="${i}" type="button">删除</button></td></tr>`).join("");
  $("exportBtn").disabled=mode==="product"?!selectedProducts.length:mode==="both"?!selectedProducts.length&&!matches.length:!matches.length;
 }
 document.querySelectorAll("[data-quote-mode]").forEach(button=>button.addEventListener("click",()=>{$("quoteMode").value=button.dataset.quoteMode;renderProducts();if(button.dataset.quoteMode!=="service")$("productSearch").focus()}));
 $("quoteMode").addEventListener("change",renderProducts);
 function resetCombinedMatches(){if($("quoteMode").value==="both"&&matches.length){matches=[];$("resultBody").innerHTML="";$("countTag").textContent="0 项";status("产品已更新，请重新匹配服务。")}}
+let activeProductIndex=0;
+function productCandidates(){
+ const query=$("productSearch").value.trim().toLowerCase();
+ if(!query)return [];
+ const terms=query.split(/\s+/).filter(Boolean);
+ return priceRows.filter(x=>x.kind==="Product"&&terms.every(term=>(x.sku+" "+(x.pn||"")).toLowerCase().includes(term))).slice(0,12);
+}
+function showProductOptions(){
+ const items=productCandidates(),panel=$("productOptions"),query=$("productSearch").value.trim();
+ activeProductIndex=Math.min(activeProductIndex,Math.max(0,items.length-1));
+ panel.hidden=!query||!items.length;$("productSearch").setAttribute("aria-expanded",String(!panel.hidden));
+ panel.innerHTML=items.map((x,i)=>`<button type="button" class="product-option ${i===activeProductIndex?"active":""}" role="option" aria-selected="${i===activeProductIndex}" data-product-option="${i}"><span>${escapeHtml(x.sku)}</span><small>PN: ${escapeHtml(String(x.pn||""))}</small></button>`).join("");
+}
+function addSearchedProduct(item){
+ if(!item){status("未找到匹配产品，请输入型号或 PN 后从列表选择。",true);return;}
+ selectedProducts.push({...item,qty:1});resetCombinedMatches();$("productSearch").value="";$("productOptions").hidden=true;$("productSearch").setAttribute("aria-expanded","false");renderProducts();$("resultPanel").classList.remove("hide");status("");
+}
+$("productSearch").addEventListener("input",()=>{activeProductIndex=0;showProductOptions()});
+$("productSearch").addEventListener("keydown",event=>{
+ if(event.key==="ArrowDown"||event.key==="ArrowUp"){
+  const items=productCandidates();if(!items.length)return;event.preventDefault();
+  activeProductIndex=(activeProductIndex+(event.key==="ArrowDown"?1:-1)+items.length)%items.length;showProductOptions();
+ }else if(event.key==="Enter"){
+  event.preventDefault();const items=productCandidates();
+  const exact=items.find(x=>x.sku.toLowerCase()===$("productSearch").value.trim().toLowerCase()||String(x.pn||"").toLowerCase()===$("productSearch").value.trim().toLowerCase());
+  addSearchedProduct(exact||items[activeProductIndex]);
+ }else if(event.key==="Escape"){$("productOptions").hidden=true;$("productSearch").setAttribute("aria-expanded","false")}
+});
+$("productSearch").addEventListener("focus",showProductOptions);
+$("productOptions").addEventListener("mousedown",event=>event.preventDefault());
+$("productOptions").addEventListener("click",event=>{const button=event.target.closest("[data-product-option]");if(button)addSearchedProduct(productCandidates()[+button.dataset.productOption])});
+document.addEventListener("click",event=>{if(!event.target.closest(".product-search-wrap")){$("productOptions").hidden=true;$("productSearch").setAttribute("aria-expanded","false")}});
 $("addProductBtn").addEventListener("click",()=>{
- const query=$("productSearch").value.trim();
- const item=priceRows.find(x=>x.kind==="Product"&&(x.sku.toLowerCase()===query.toLowerCase()||x.pn===query));
- if(!item){status("请从产品搜索建议中选择准确型号或 PN。",true);return;}
- selectedProducts.push({...item,qty:1});resetCombinedMatches();$("productSearch").value="";renderProducts();$("resultPanel").classList.remove("hide");
+ const items=productCandidates(),query=$("productSearch").value.trim().toLowerCase();
+ addSearchedProduct(items.find(x=>x.sku.toLowerCase()===query||String(x.pn||"").toLowerCase()===query)||items[activeProductIndex]);
 });
 $("productBody").addEventListener("change",e=>{
  const i=+(e.target.dataset.productModel??e.target.dataset.productQty);
