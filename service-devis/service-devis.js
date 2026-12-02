@@ -819,7 +819,7 @@ $("exportBtn").addEventListener("click",async()=>{
   $("exportBtn").disabled=true;status($("quoteMode").value==="service"?"正在原 Devis 后添加服务报价…":"正在生成报价 Excel…");
   const blob=$("quoteMode").value==="service"?await buildWorkbookByXml():await buildNewQuoteWorkbook();
   const url=URL.createObjectURL(blob),a=document.createElement("a");
-  const dateParts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Shanghai",year:"2-digit",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const dateParts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const datePart=type=>dateParts.find(part=>part.type===type).value;
   a.href=url;a.download=`${datePart("year")}${datePart("month")}${datePart("day")}.xlsx`;a.click();URL.revokeObjectURL(url);
   status(`已生成 ${$("quoteMode").value==="service"?0:selectedProducts.length} 条产品、${$("quoteMode").value==="product"?0:matches.length} 条服务报价，公式已保留。`);
