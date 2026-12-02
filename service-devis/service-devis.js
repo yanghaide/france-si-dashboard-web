@@ -241,13 +241,9 @@ function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
  $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("resetBtn").hidden=mode!=="service";
- const waitForProduct=mode==="both"&&selectedProducts.length===0;
- $("productServiceStep").hidden=!waitForProduct;
- $("serviceTypeField").hidden=mode==="product"||waitForProduct;$("defaultTermField").hidden=mode==="product"||waitForProduct;$("termHint").hidden=mode==="product"||waitForProduct;$("scanBtn").hidden=mode==="product"||waitForProduct;$("resultIntro").hidden=mode==="product"||waitForProduct;
- if(waitForProduct){matches=[];$("resultPanel").classList.add("hide")}
- $("serviceSection").hidden=mode==="product"||waitForProduct;$("serviceActions").hidden=mode==="product"||waitForProduct;
+ $("serviceTypeField").hidden=mode==="product";$("defaultTermField").hidden=mode==="product";$("termHint").hidden=mode==="product";$("scanBtn").hidden=mode==="product";$("resultIntro").hidden=mode==="product";
  $("scanBtn").textContent=mode==="both"?"匹配所选产品的服务":$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis 并匹配 PrimeCare";
- $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，直接导出 Excel。":mode==="service"?"上传客户 Devis，读取后添加服务报价。":"先搜索并添加产品，然后选择服务类型与期限。";
+ $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，直接导出 Excel。":mode==="service"?"上传客户 Devis，读取后添加服务报价。":"先添加产品，再选择下方服务类型与期限。";
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
  $("resultHint").textContent=mode==="service"?"在客户 Devis 后追加服务报价，保留原有工作表与公式。":"按当前价格表生成报价 Excel，产品及服务计算列保留公式。";
  $("productOptions").innerHTML=priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}"></option>`).join("");
