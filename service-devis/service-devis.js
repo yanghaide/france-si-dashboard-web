@@ -241,9 +241,13 @@ function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
  $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("resetBtn").hidden=mode!=="service";
- $("serviceTypeField").hidden=mode==="product";$("defaultTermField").hidden=mode==="product";$("termHint").hidden=mode==="product";$("scanBtn").hidden=mode==="product";$("resultIntro").hidden=mode==="product";
+ const waitForProduct=mode==="both"&&selectedProducts.length===0;
+ $("productServiceStep").hidden=!waitForProduct;
+ $("serviceTypeField").hidden=mode==="product"||waitForProduct;$("defaultTermField").hidden=mode==="product"||waitForProduct;$("termHint").hidden=mode==="product"||waitForProduct;$("scanBtn").hidden=mode==="product"||waitForProduct;$("resultIntro").hidden=mode==="product"||waitForProduct;
+ if(waitForProduct){matches=[];$("resultPanel").classList.add("hide")}
+ $("serviceSection").hidden=mode==="product"||waitForProduct;$("serviceActions").hidden=mode==="product"||waitForProduct;
  $("scanBtn").textContent=mode==="both"?"匹配所选产品的服务":$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis 并匹配 PrimeCare";
- $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，直接导出 Excel。":mode==="service"?"上传客户 Devis，读取后添加服务报价。":"搜索并添加产品，再匹配或搜索服务报价。";
+ $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，直接导出 Excel。":mode==="service"?"上传客户 Devis，读取后添加服务报价。":"先搜索并添加产品，然后选择服务类型与期限。";
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
  $("resultHint").textContent=mode==="service"?"在客户 Devis 后追加服务报价，保留原有工作表与公式。":"按当前价格表生成报价 Excel，产品及服务计算列保留公式。";
  $("productOptions").innerHTML=priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}"></option>`).join("");
@@ -252,19 +256,20 @@ function renderProducts(){
 }
 document.querySelectorAll("[data-quote-mode]").forEach(button=>button.addEventListener("click",()=>{$("quoteMode").value=button.dataset.quoteMode;renderProducts();if(button.dataset.quoteMode!=="service")$("productSearch").focus()}));
 $("quoteMode").addEventListener("change",renderProducts);
+function resetCombinedMatches(){if($("quoteMode").value==="both"&&matches.length){matches=[];$("resultBody").innerHTML="";$("countTag").textContent="0 项";status("产品已更新，请重新匹配服务。")}}
 $("addProductBtn").addEventListener("click",()=>{
  const query=$("productSearch").value.trim();
  const item=priceRows.find(x=>x.kind==="Product"&&(x.sku.toLowerCase()===query.toLowerCase()||x.pn===query));
  if(!item){status("请从产品搜索建议中选择准确型号或 PN。",true);return;}
- selectedProducts.push({...item,qty:1});$("productSearch").value="";renderProducts();$("resultPanel").classList.remove("hide");
+ selectedProducts.push({...item,qty:1});resetCombinedMatches();$("productSearch").value="";renderProducts();$("resultPanel").classList.remove("hide");
 });
 $("productBody").addEventListener("change",e=>{
  const i=+(e.target.dataset.productModel??e.target.dataset.productQty);
  if(e.target.dataset.productModel!==undefined){const p=priceRows.find(x=>x.kind==="Product"&&x.sku===e.target.value);if(p)selectedProducts[i]={...p,qty:selectedProducts[i].qty};}
  if(e.target.dataset.productQty!==undefined)selectedProducts[i].qty=Math.max(1,Math.floor(Number(e.target.value)||1));
- renderProducts();
+ resetCombinedMatches();renderProducts();
 });
-$("productBody").addEventListener("click",e=>{if(e.target.dataset.productRemove!==undefined){selectedProducts.splice(+e.target.dataset.productRemove,1);renderProducts();}});
+$("productBody").addEventListener("click",e=>{if(e.target.dataset.productRemove!==undefined){selectedProducts.splice(+e.target.dataset.productRemove,1);resetCombinedMatches();renderProducts();}});
 function refreshResult(){
  const body=$("resultBody");body.innerHTML="";
  $("resultHead").innerHTML="<tr><th>原产品型号</th><th>原 PN</th><th>原数量</th><th>服务 SKU（可切换期限）</th><th>服务 PN</th><th>服务数量</th><th>FOB (USD)</th><th>SMRP (€)</th><th>Prix Public (€)</th><th>操作</th></tr>";
