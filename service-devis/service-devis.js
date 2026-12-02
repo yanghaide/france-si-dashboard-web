@@ -236,16 +236,17 @@ function makeMatch(product,term){
 }
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function money(v){return Number(v||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})}
-function skuOptions(m){return m.candidates.map((x,i)=>`<option value="${i}" ${x.sku===m.selected.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}
+function serviceTerm(item){return Number(item.term)||Number(String(item.sku||"").match(/(?:^|[- ])(\d)\s*(?:YEAR|Y)(?:$|[- ])/i)?.[1])||0}
+function skuOptions(m){return m.candidates.map((x,i)=>`<option value="${i}" ${x.sku===m.selected.sku?"selected":""}>${serviceTerm(x)?serviceTerm(x)+" 年 · ":""}${escapeHtml(x.sku)}</option>`).join("")}
 function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
  $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("resetBtn").hidden=mode!=="service";
  $("serviceTypeField").hidden=mode==="product";$("defaultTermField").hidden=mode==="product";$("termHint").hidden=mode==="product";$("scanBtn").hidden=mode==="product";$("resultIntro").hidden=mode==="product";
  $("scanBtn").textContent=mode==="both"?"匹配所选产品的服务":$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis 并匹配 PrimeCare";
- $("optionsSubtitle").textContent=mode==="product"?"搜索并添加产品，直接导出 Excel。":mode==="service"?"上传客户 Devis，读取后添加服务报价。":"先添加产品，再选择下方服务类型与期限。";
+ $("optionsSubtitle").textContent=mode==="product"?"搜索产品型号或 PN，调整数量后导出。":mode==="service"?"上传客户 Devis，选择服务类型和年限，再读取匹配。":"先搜索添加产品，再选择服务类型和默认年限并匹配。";
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
- $("resultHint").textContent=mode==="service"?"在客户 Devis 后追加服务报价，保留原有工作表与公式。":"按当前价格表生成报价 Excel，产品及服务计算列保留公式。";
+ $("resultHint").textContent=mode==="service"?"服务报价会在客户 Devis 后空两行追加；Prix revendeur＝SMRP，导出保留原有工作表与公式。":"导出使用当前价格表和 Devis 模板；服务 Prix revendeur＝SMRP，计算列保留公式。";
 
  $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td><td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td><td><button data-product-remove="${i}" type="button">删除</button></td></tr>`).join("");
  $("exportBtn").disabled=mode==="product"?!selectedProducts.length:mode==="both"?!selectedProducts.length&&!matches.length:!matches.length;
@@ -298,13 +299,13 @@ $("productBody").addEventListener("change",e=>{
 $("productBody").addEventListener("click",e=>{if(e.target.dataset.productRemove!==undefined){selectedProducts.splice(+e.target.dataset.productRemove,1);resetCombinedMatches();renderProducts();}});
 function refreshResult(){
  const body=$("resultBody");body.innerHTML="";
- $("resultHead").innerHTML="<tr><th>原产品型号</th><th>原 PN</th><th>原数量</th><th>服务 SKU（可切换期限）</th><th>服务 PN</th><th>服务数量</th><th>FOB (USD)</th><th>SMRP (€)</th><th>Prix Public (€)</th><th>操作</th></tr>";
+ $("resultHead").innerHTML="<tr><th>产品型号</th><th>原 PN</th><th>原数量</th><th>服务 SKU（可切换期限）</th><th>期限</th><th>服务 PN</th><th>服务数量</th><th>FOB (USD)</th><th>SMRP (€)</th><th>Prix Public (€)</th><th>操作</th></tr>";
  $("resultPanel").classList.remove("hide");$("countTag").textContent=`${matches.length} 项`;
  $("exportBtn").disabled=matches.length===0;
  matches.forEach((m,i)=>{
   const tr=document.createElement("tr");
   tr.innerHTML=`<td>${escapeHtml(m.product.model)}</td><td>${escapeHtml(m.product.pn)}</td><td>${m.product.qty}</td>
-   <td><select class="sku-choice" data-i="${i}">${skuOptions(m)}</select></td>
+   <td><select class="sku-choice" data-i="${i}">${skuOptions(m)}</select></td><td class="service-term">${serviceTerm(m.selected)?serviceTerm(m.selected)+" 年":"未标注"}</td>
    <td class="service-pn">${escapeHtml(m.selected.pn)}</td>
    <td><input class="service-qty" data-i="${i}" type="number" min="1" step="1" value="${m.qty}"></td>
    <td class="fob">${money(m.selected.fob)}</td><td class="smrp">${money(m.selected.smrp)}</td><td class="msrp">${money(m.selected.msrp)}</td>
@@ -320,7 +321,7 @@ function refreshResult(){
  $("addRowBtn").disabled=!searchRows.length;
  document.querySelectorAll(".sku-choice").forEach(el=>el.addEventListener("change",e=>{
   const m=matches[+e.target.dataset.i];m.selected=m.candidates[+e.target.value];const tr=e.target.closest("tr");
-  tr.querySelector(".service-pn").textContent=m.selected.pn;tr.querySelector(".fob").textContent=money(m.selected.fob);tr.querySelector(".smrp").textContent=money(m.selected.smrp);tr.querySelector(".msrp").textContent=money(m.selected.msrp);
+  tr.querySelector(".service-term").textContent=serviceTerm(m.selected)?serviceTerm(m.selected)+" 年":"未标注";tr.querySelector(".service-pn").textContent=m.selected.pn;tr.querySelector(".fob").textContent=money(m.selected.fob);tr.querySelector(".smrp").textContent=money(m.selected.smrp);tr.querySelector(".msrp").textContent=money(m.selected.msrp);
  }));
  document.querySelectorAll(".service-qty").forEach(el=>el.addEventListener("change",e=>{const m=matches[+e.target.dataset.i];m.qty=Math.max(1,Math.floor(num(e.target.value)||1));e.target.value=m.qty}));
  document.querySelectorAll(".remove-row").forEach(el=>el.addEventListener("click",e=>{matches.splice(+e.target.dataset.i,1);refreshResult()}));
@@ -717,19 +718,20 @@ async function buildWorkbookByXml(){
    else if(cols.fob)replaceFormula(cols.landed,`${colLetter(cols.fob)}${r}/1.14`);
    else replaceValue(cols.landed,m.selected.fob/1.14);
   }
-  replaceValue(cols.margin,0);
+  // Service reseller price is the SMRP; all derived columns reference the exported cells.
   if(cols.resellerPrice){
-   const base=cols.landed?`${colLetter(cols.landed)}${r}`:cols.specialFob?`${colLetter(cols.specialFob)}${r}/1.14`:cols.fob?`${colLetter(cols.fob)}${r}/1.14`:null;
-   if(base)replaceFormula(cols.resellerPrice,cols.margin?`(${base})/(1-${colLetter(cols.margin)}${r})`:base);
-   else replaceValue(cols.resellerPrice,m.selected.fob/1.14);
+   if(cols.smrp)replaceFormula(cols.resellerPrice,`${colLetter(cols.smrp)}${r}`);
+   else replaceValue(cols.resellerPrice,m.selected.smrp);
   }
-  if(cols.discountPublic){
-   if(cols.msrp&&cols.resellerPrice)replaceFormula(cols.discountPublic,`(${colLetter(cols.msrp)}${r}-${colLetter(cols.resellerPrice)}${r})/${colLetter(cols.msrp)}${r}`);
-   else if(m.selected.msrp)replaceValue(cols.discountPublic,(m.selected.msrp-m.selected.fob/1.14)/m.selected.msrp);
+  if(cols.margin){
+   if(cols.resellerPrice&&cols.landed)replaceFormula(cols.margin,`(${colLetter(cols.resellerPrice)}${r}-${colLetter(cols.landed)}${r})/${colLetter(cols.resellerPrice)}${r}`);
+   else replaceValue(cols.margin,(m.selected.smrp-m.selected.fob/1.14)/m.selected.smrp);
   }
+  // Keep the public-price discount empty for service lines.
+  // The cloned discountPublic cell is a styled, empty cell.
   if(cols.discountSmrp){
    if(cols.smrp&&cols.resellerPrice)replaceFormula(cols.discountSmrp,`(${colLetter(cols.smrp)}${r}-${colLetter(cols.resellerPrice)}${r})/${colLetter(cols.smrp)}${r}`);
-   else if(m.selected.smrp)replaceValue(cols.discountSmrp,(m.selected.smrp-m.selected.fob/1.14)/m.selected.smrp);
+   else replaceValue(cols.discountSmrp,0);
   }
   // SpreadsheetML requires cells ordered by column.
   const cells=Array.from(row.children).filter(x=>x.localName==="c");
@@ -779,10 +781,10 @@ async function buildNewQuoteWorkbook(){
    put(8,`G${r}/D${r}`,0);
    put(9,`D${r}-G${r}`,fob);
    put(10,`I${r}/$J$1`,fob/1.14);
-   row.getCell(11).value=0;
-   put(14,`J${r}/(1-K${r})`,fob/1.14);
-   put(12,`(F${r}-N${r})/F${r}`,(msrp-fob/1.14)/msrp);
-   put(13,`(E${r}-N${r})/E${r}`,(smrp-fob/1.14)/smrp);
+   put(14,`E${r}`,smrp);
+   put(11,`(N${r}-J${r})/N${r}`,(smrp-fob/1.14)/smrp);
+   row.getCell(12).value=null;
+   put(13,`(E${r}-N${r})/E${r}`,0);
   }else{
    const original=col=>formulaByColumn[col]?translateFormula(formulaByColumn[col],12,r):null;
    put(7,original(7)||`($F$4+$F$6)*E${r}*1.14`,0);
@@ -816,8 +818,10 @@ $("exportBtn").addEventListener("click",async()=>{
   }
   $("exportBtn").disabled=true;status($("quoteMode").value==="service"?"正在原 Devis 后添加服务报价…":"正在生成报价 Excel…");
   const blob=$("quoteMode").value==="service"?await buildWorkbookByXml():await buildNewQuoteWorkbook();
-  const url=URL.createObjectURL(blob),a=document.createElement("a"),base=(currentDevisName||"Sidev_Devis").replace(/\.(xlsx|xlsm)$/i,"");
-  a.href=url;a.download=$("quoteMode").value==="service"?base+"_Service_Devis.xlsx":"Product_Service_Devis.xlsx";a.click();URL.revokeObjectURL(url);
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  const dateParts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Shanghai",year:"2-digit",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const datePart=type=>dateParts.find(part=>part.type===type).value;
+  a.href=url;a.download=`${datePart("year")}${datePart("month")}${datePart("day")}.xlsx`;a.click();URL.revokeObjectURL(url);
   status(`已生成 ${$("quoteMode").value==="service"?0:selectedProducts.length} 条产品、${$("quoteMode").value==="product"?0:matches.length} 条服务报价，公式已保留。`);
  }catch(e){status(e.message||String(e),true)}
  finally{renderProducts()}
