@@ -40,7 +40,7 @@
  <div class="field" id="serviceTypeField"><label for="serviceType">服务类型</label><select id="serviceType"><option value="ams">AMS – Extended Warranty</option><option value="primecare">Partner PrimeCare</option></select></div>
  <div class="field" id="defaultTermField"><label for="defaultTerm">默认服务期限</label><select id="defaultTerm"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
 </div>
-<div class="hint" id="termHint">AMS 根据产品匹配；PrimeCare 在读取 Devis 后手动添加。</div>
+<div class="hint" id="termHint">AMS 按型号匹配；PrimeCare 按价格表 Serie 匹配，也支持手动添加。</div>
 <div class="actions"><button id="scanBtn" type="button" disabled>读取 Devis 并匹配服务</button><button class="secondary" id="resetBtn" type="button">重置</button></div>
 <div id="productSection"><h3>产品报价</h3><div class="actions"><input id="productSearch" type="search" list="productOptions" placeholder="搜索产品型号或 PN"><datalist id="productOptions"></datalist><button id="addProductBtn" type="button" class="secondary">＋ 添加产品</button><button id="productResetBtn" type="button" class="secondary">重置</button></div><div class="tablebox"><table><thead><tr><th>产品型号</th><th>PN</th><th>数量</th><th>FOB (USD)</th><th>SMRP (€)</th><th>Prix Public (€)</th><th>操作</th></tr></thead><tbody id="productBody"></tbody></table></div></div>
 
@@ -62,4 +62,4 @@
 </section>
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
-<script src="./service-devis.js?v=20261201-landed-factor"></script></body></html>
+<script src="./service-devis.js?v=20261202-primecare-series"></script></body></html>
