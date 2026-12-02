@@ -13,9 +13,9 @@
 <span class="eyebrow">Yealink France · Service quoting</span>
 <h1 id="pageTitle">Devis 报价生成器</h1>
 <p>选择产品、服务或产品＋服务，核对匹配结果后导出 Devis。仅服务报价可上传客户文件，服务行会追加到原 Devis。</p>
-<div class="hero-chips"><span>产品与服务共用价格表</span><span>AMS / PrimeCare 可选期限</span><span>Excel 公式保留</span></div>
+<div class="hero-chips"><span>产品与服务共用价格表</span><span>AMS / PrimeCare 可选服务</span><span>Excel 公式保留</span></div>
 </section>
-<div class="steps" aria-label="生成步骤"><div class="step"><b>1</b>确认价格表</div><div class="step"><b>2</b>选择报价类型并添加内容</div><div class="step"><b>3</b>核对服务期限并导出</div></div>
+<div class="steps" aria-label="生成步骤"><div class="step"><b>1</b>确认价格表</div><div class="step"><b>2</b>选择报价类型并添加内容</div><div class="step"><b>3</b>核对报价并导出</div></div>
 
 <section class="panel" aria-labelledby="priceTitle">
 <div class="panel-head"><span class="panel-num">价格</span><div><h2 id="priceTitle">数据库价格表</h2><p>当前文件：<strong id="priceName">正在读取…</strong></p></div></div>
@@ -50,8 +50,8 @@
 </section>
 
 <section class="panel hide" id="resultPanel" aria-labelledby="resultTitle">
-<div class="panel-head"><span class="panel-num">03</span><div><div class="result-head"><h2 id="resultTitle">核对匹配结果</h2><span class="tag" id="countTag">0 项</span></div><p>核对产品、服务数量和年限；导出文件名使用日期（YYMMDD）。</p></div></div>
-<p class="small muted" id="resultIntro">服务年限在表格中单独显示；切换 SKU 后价格和年限同步更新。</p>
+<div class="panel-head"><span class="panel-num">03</span><div><div class="result-head"><h2 id="resultTitle">核对匹配结果</h2><span class="tag" id="countTag">0 项</span></div><p>核对产品、服务 SKU 和数量；导出文件名使用日期（YYMMDD）。</p></div></div>
+<p class="small muted" id="resultIntro">服务 SKU 已标明年限；切换 SKU 后价格同步更新。</p>
 <div id="serviceSection"><div class="tablebox"><table><thead id="resultHead"></thead><tbody id="resultBody"></tbody></table></div>
 </div>
 <div class="actions" id="serviceActions">
@@ -64,4 +64,4 @@
 </section>
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
-<script src="./service-devis.js?v=20261202-service-formulas-date"></script></body></html>
+<script src="./service-devis.js?v=20261202-sku-term-only"></script></body></html>
