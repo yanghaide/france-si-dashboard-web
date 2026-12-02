@@ -362,8 +362,8 @@ $("addRowBtn").addEventListener("click",()=>{
  const query=$("serviceSearch").value.trim();
  if(!query){status("请先输入要搜索的服务产品名称。",true);return;}
  const kind=$("serviceType").value==="ams"?"AMS":"PrimeCare";
- const exact=priceRows.find(x=>x.kind===kind&&x.sku.toLowerCase()===query.toLowerCase());
- if(!exact){status("没有找到完全匹配的产品名称。请从搜索建议中选择价格表第一列的产品名称。",true);return;}
+ const exact=priceRows.find(x=>x.kind===kind&&x.sku.toLowerCase()===query.toLowerCase())||priceRows.find(x=>x.kind===kind&&x.sku.toLowerCase().includes(query.toLowerCase()));
+ if(!exact){status("未找到匹配的服务产品，请检查名称。",true);return;}
  const baseName=exact.sku.replace(/-\d\s*YEAR$/i,"").replace(/-\dYear$/i,"");
  const candidates=priceRows.filter(x=>x.kind===kind&&x.sku.replace(/-\d\s*YEAR$/i,"").replace(/-\dYear$/i,"")===baseName).sort((a,b)=>a.term-b.term);
  matches.push({product:{model:baseName,pn:exact.pn,qty:1},candidates:candidates.length?candidates:[exact],selected:exact,qty:1});
@@ -371,6 +371,7 @@ $("addRowBtn").addEventListener("click",()=>{
  refreshResult();
  status(`已添加：${exact.sku}`);
 });
+$("serviceSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();$("addRowBtn").click()}});
 $("serviceSearch").addEventListener("input",()=>{
  const q=$("serviceSearch").value.trim().toLowerCase(),kind=$("serviceType").value==="ams"?"AMS":"PrimeCare";
  const opts=priceRows.filter(x=>x.kind===kind&&(!q||x.sku.toLowerCase().includes(q))).slice(0,30);
