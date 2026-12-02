@@ -33,6 +33,7 @@ async function ownerRequest(method="GET",body){
 async function refreshPricing(){
  const data=await ownerRequest();priceRows=data.rows||[];
  $("priceName").textContent=$("visiblePriceName").textContent=data.filename||"尚未上传价格表";
+ document.querySelector(".panel[aria-labelledby=priceTitle]").hidden=!data.canEditPricing;
  $("priceFile").disabled=!!data.filename;$("uploadPriceBtn").disabled=!!data.filename;
  $("deletePriceBtn").disabled=!data.filename;
  renderProducts();
