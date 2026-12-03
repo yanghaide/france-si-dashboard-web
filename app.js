@@ -72,19 +72,26 @@ const fields = {
   ],
   si: [
     ['客户资料', [
-      ['name', 'SI 名称', 'required'], ['aliases', '别名', 'lines'], ['sales', '销售'],
+      ['name', 'SI 名称', 'required'], ['sales', '销售'],
       ['type', 'SI 类型'], ['tier', '26年MTR潜力', 'scale'],
       ['focus', '是否重点', 'boolean'], ['stage', '合作阶段'], ['city', '城市'],
       ['distributor', '分销商'], ['segment', '客户分组'], ['posClass', 'POS 分类'],
-      ['meeting', '例会情况'], ['contact', '建联情况', 'long'],
+      ['contact', '建联情况', 'long'],
+    ]],
+    ['联系人信息', [
+      ['contacts', '联系人', 'lines'],
+    ]],
+    ['客户档案', [
+      ['profileSummary', '客户档案摘要', 'long'],
+    ]],
+    ['会议纪要', [
+      ['meetings', '会议记录', 'meetings'],
     ]],
     ['跟进记录', [
       ['updates', '最近进展', 'entries'], ['next', '下一步', 'entries'],
-      ['risks', '风险', 'entries'], ['notionNotes', '客户履历与会议纪要', 'entries'],
     ]],
     ['机会与资料', [
-      ['products', '产品机会与导入', 'entries'], ['services', '服务机会与导入', 'entries'],
-      ['gaps', '待补信息', 'lines'], ['sources', '来源链接', 'links'], ['extra', '自定义字段', 'extra'],
+      ['products', '产品机会与导入', 'entries'], ['extra', '自定义字段', 'extra'],
     ]],
   ],
   project: [
@@ -638,7 +645,7 @@ function sortOptions(kind) {
     definitions.filter(([key]) => key !== 'siId' && key !== 'extra').map(([key, label, type, choices]) => {
       if (type === 'scale') return { key, label, value: row => scaleOrder(row[key]) };
       if (key === 'updates') return { key, label: '最近进展日期', value: row => updates(row)[0]?.date };
-      if (['lines', 'entries', 'todos', 'links'].includes(type)) {
+      if (['lines', 'entries', 'todos', 'links', 'meetings'].includes(type)) {
         return { key, label: label + '（条数）', value: row => row[key]?.length ?? 0 };
       }
       return {
@@ -826,10 +833,10 @@ function applyBoardData(data, fromCache=false) {
   }
   state.data = data;
   const clients = data.clients.map(row => ({ ...row, searchText: fold([
-    row.name, ...row.aliases, row.city, row.sales, row.type, row.tier, row.distributor,
+    row.name, row.city, row.sales, row.type, row.tier, row.distributor,
     ...row.products.map(item => item.text), ...row.services.map(item => item.text),
     ...row.projects.flatMap(project => [project.name, project.sku]),
-    ...updates(row).map(item => item.text), ...(row.notionNotes || []).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
+    ...updates(row).map(item => item.text), row.profileSummary, ...(row.contacts || []), ...(row.meetings || []).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
   ].join(' ')) }));
   const projects = data.projects.map(row => ({ ...row, searchText: fold([
     row.name, row.si, row.sales, row.sku, row.loanProduct, row.summary, row.reportDate, row.winDate, row.projectUrl,
@@ -940,6 +947,10 @@ function recordDetails(kind, row) {
         lists.push(section(label, projectTodoList(row, kind), editRecordLink(kind, row, '管理待办', key)));
       } else if (type === 'url') {
         if (value) lists.push(section(label, sourceLink({ label: '打开' + label, url: value })));
+      } else if (type === 'meetings') {
+        if (value?.length || si) lists.push(section(label, value?.length ? listOf(value.map(item => ({
+          date: item.date, text: item.text, source: item.url ? { label: 'Notion', url: item.url } : null,
+        }))) : '<p class="missing">暂无会议记录。</p>', edit));
       } else if (type === 'entries' || type === 'lines') {
         if (value?.length || si || kind === 'consultation') lists.push(section(label, value?.length ? listOf(type === 'lines' ? value.map(text => ({ text })) : value) : '<p class="missing">暂无记录。</p>', edit));
       } else if (type === 'links') {
@@ -962,16 +973,12 @@ function recordDetails(kind, row) {
   const recent = si ? section('最近进展',
     listOf(updates(row)) || '<p class="missing">暂无进展记录。</p>',
     editRecordLink(kind, row, '管理记录', 'updates')) : '';
-  const scaleSource = si && row.potential26 ? section('26年MTR潜力来源',
-    '<p>' + esc(row.potential26.field) + ' · ' + esc(row.potential26.value || '待补') + '</p>' +
-    '<div class="entry-meta">' + sourceLink(row.potential26.source) + '</div>' +
-    note(row.tierOrigin === 'manual' ? '当前使用手动填写的26年MTR潜力。' : '当前使用最新中腰表的26年MTR潜力。')) : '';
   const [profile, ...otherGroups] = fields[kind];
   return '<div class="drawer-heading"><h2 id="drawer-title">' + esc(row.name) + '</h2><div class="actions detail-actions">' +
     editRecordLink(kind, row, '编辑' + recordLabel(kind)) +
     (kind === 'project' ? archiveLink(row) : '') +
     action('删除' + recordLabel(kind), 'outline danger-text', 'data-delete-confirm="' + kind + '" data-id="' + esc(row.id) + '"') +
-    '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' + renderFieldGroup(profile) + scaleSource + recent + relationship + archivedNames + consultationLinks + conversion + kpiRecordSection(kind, row) + otherGroups.map(renderFieldGroup).join('');
+    '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' + renderFieldGroup(profile) + recent + relationship + archivedNames + consultationLinks + conversion + kpiRecordSection(kind, row) + otherGroups.map(renderFieldGroup).join('');
 }
 
 function findRecord(kind, id) {
@@ -1871,7 +1878,11 @@ function selectField(key, value, choices, empty) {
 
 function entryRow(type, value = {}) {
   let content = '';
-  if (type === 'entries') {
+  if (type === 'meetings') {
+    content = labelled('会议时间', input('date', value.date, 'date')) +
+      labelled('Notion 链接', input('url', value.url, 'url')) +
+      labelled('简要说明', textarea('text', value.text, 2), true);
+  } else if (type === 'entries') {
     content = labelled('内容', textarea('text', value.text, 2), true) +
       labelled('日期', input('date', value.date, 'date')) +
       labelled('记录类型', input('kind', value.kind)) +
@@ -1888,13 +1899,13 @@ function entryRow(type, value = {}) {
     content = labelled('字段名称', input('label', value.label)) +
       labelled('字段内容', input('value', value.value));
   }
-  const label = type === 'entries' ? '记录' : type === 'todos' ? '待办' : type === 'links' ? '来源' : '字段';
+  const label = type === 'meetings' ? '会议' : type === 'entries' ? '记录' : type === 'todos' ? '待办' : type === 'links' ? '来源' : '字段';
   return '<div class="repeat-row"><div class="edit-grid">' + content + '</div>' +
     action('移除' + label, 'quiet danger-text', 'data-remove-entry') + '</div>';
 }
 
 function repeatField(key, label, type, items = []) {
-  const singular = type === 'entries' ? '记录' : type === 'todos' ? '待办' : type === 'links' ? '来源' : '字段';
+  const singular = type === 'meetings' ? '会议' : type === 'entries' ? '记录' : type === 'todos' ? '待办' : type === 'links' ? '来源' : '字段';
   const expanded = editing.group === key || ['followups', 'todos'].includes(key) || (key === 'updates' && editing.kind === 'si' && !editing.row);
   return '<details class="repeat-field wide" data-repeat="' + key + '" data-type="' + type + '"' +
     (expanded ? ' open' : '') + '><summary>' + esc(label) + ' <span class="repeat-count">' + items.length + '</span></summary>' +
@@ -1903,10 +1914,10 @@ function repeatField(key, label, type, items = []) {
 }
 
 function buildField([key, label, type = 'text', choices], value) {
-  if (['entries', 'todos', 'links', 'extra'].includes(type)) return repeatField(key, label, type, value);
+  if (['entries', 'todos', 'links', 'extra', 'meetings'].includes(type)) return repeatField(key, label, type, value);
   if (type === 'boolean') return labelled(label, '<select name="' + key + '"><option value="no">否</option><option value="yes"' +
     (value ? ' selected' : '') + '>是</option></select>');
-  if (type === 'scale') return labelled(label, input(key, value, 'text', 'placeholder="例如 50V、30-50V 或头部"'));
+  if (type === 'scale') return labelled(label, input(key, value, 'text', 'inputmode="decimal" placeholder="只填写数字，例如 50"'));
   if (key === 'won') return labelled(label, selectField(key, value === '是' ? '是' : '否', choices.map(choice => [projectWinLabel(choice), choice])));
   if (type === 'choice') return labelled(label, selectField(key, value, choices, key === 'loan' ? '未确认' : '未填写'));
   if (type === 'relation') return labelled(label, selectField(key, value, boards.si.rows.map(si => [si.name, si.id]), '无关联 SI'));
@@ -1960,16 +1971,6 @@ function openEditor(kind, row, options = {}) {
     if (!data.projectId) stage.querySelector('option[value="已转项目"]')?.remove();
     stage.disabled = Boolean(data.projectId);
   }
-  if (kind === 'si' && row?.potential26) {
-    const sourceValue = row.potential26.value || '';
-    form.elements.namedItem('tier').closest('label').insertAdjacentHTML('afterend',
-      '<div class="wide scale-source"><p class="minor">' + esc(row.potential26.field) + ' · ' +
-      esc(sourceValue || '待补') + '</p>' + action('使用26年MTR潜力', 'quiet', 'id="use-source-tier"') + '</div>');
-    element('use-source-tier').addEventListener('click', () => {
-      form.elements.namedItem('tier').value = sourceValue;
-      editing.dirty = true;
-    });
-  }
   element('editor-error').hidden = true;
   updateConditions(!row && !options.conversion);
   editor.showModal();
@@ -1996,13 +1997,14 @@ function readRecord(kind) {
   const readEntry = (field, type) => {
     const read = name => field.querySelector('[name="' + name + '"]').value;
     if (type === 'extra') return { label: read('label'), value: read('value') };
+    if (type === 'meetings') return { date: read('date'), url: read('url'), text: read('text') };
     if (type === 'todos') return { text: read('text'), date: read('date'), done: read('done') === 'yes' };
     const source = { label: read('source-label'), url: read('source-url') };
     return type === 'links' ? source : { text: read('text'), date: read('date'), kind: read('kind'), source };
   };
   const record = {};
   for (const [key, , type] of allFields(kind)) {
-    if (['entries', 'todos', 'links', 'extra'].includes(type)) record[key] = list(key).map(field => readEntry(field, type));
+    if (['entries', 'todos', 'links', 'extra', 'meetings'].includes(type)) record[key] = list(key).map(field => readEntry(field, type));
     else if (type === 'lines') record[key] = value(key).split('\n').map(line => line.trim()).filter(Boolean);
     else record[key] = type === 'boolean' ? value(key) === 'yes' : value(key);
   }
