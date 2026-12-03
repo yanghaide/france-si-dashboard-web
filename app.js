@@ -475,7 +475,7 @@ function showCachedBoard(){
 
 const boards = {
   si: {
-    prefix: '', rows: [], page: 1, searchId: 'search', title: '客户列表', category: 'middle',
+    prefix: '', rows: [], page: 1, searchId: 'search', title: '客户列表', category: 'middle', potentialGroup: 'all',
     sortKey: '', sortDirection: 'ascending', sortFields: new Map(),
     columns: [['name', 'SI 客户'], ['tier', '26年MTR潜力'], ['stage', '合作阶段'], ['sales', '销售'], ['updates', '最近进展']],
   },
@@ -707,6 +707,11 @@ function sortHeader(kind, [key, label]) {
       'data-sort-column="' + key + '" title="' + esc(tooltip) + '" aria-label="' + esc(tooltip) + '"') + '</th>';
 }
 
+function potentialGroup(row) {
+  const value = row.tier === '' || row.tier == null ? NaN : Number(row.tier);
+  return !Number.isFinite(value) || value < 50 ? 'low' : value < 100 ? 'medium' : 'high';
+}
+
 function renderBoard(kind) {
   if (!state.ready) return;
   const info = boards[kind];
@@ -715,6 +720,7 @@ function renderBoard(kind) {
   const query = fold(element(info.searchId).value.trim()).split(/\s+/).filter(Boolean);
   const matching = info.rows.filter(row => (!project || Boolean(row.archived) === info.archived) &&
     (kind !== 'si' || info.category === 'all' || (info.category === 'middle') === Boolean(row.potential26?.source)) &&
+    (kind !== 'si' || info.category !== 'middle' || info.potentialGroup === 'all' || potentialGroup(row) === info.potentialGroup) &&
     (fieldFilters.get(kind)?.matches(row) ?? true) &&
     query.every(term => row.searchText.includes(term)));
   byId('sort-field').value = info.sortKey;
@@ -835,6 +841,10 @@ function applyBoardData(data, fromCache=false) {
   element('si-middle-count').textContent = '（' + clients.filter(row => row.potential26?.source).length + '）';
   element('si-other-count').textContent = '（' + clients.filter(row => !row.potential26?.source).length + '）';
   element('si-all-count').textContent = '（' + clients.length + '）';
+  const middleClients = clients.filter(row => row.potential26?.source);
+  for (const group of ['all', 'high', 'medium', 'low']) {
+    element('si-potential-' + group + '-count').textContent = '（' + (group === 'all' ? middleClients.length : middleClients.filter(row => potentialGroup(row) === group).length) + '）';
+  }
   element('si-name-options').replaceChildren(...clients.map(row => new Option(row.name, row.name)));
   boards.project.rows = projects;
   boards.consultation.rows = (data.consultations || []).map(row => ({ ...row, searchText: fold([
@@ -1017,7 +1027,14 @@ function initApp() {
   document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
   document.querySelectorAll('[data-si-category]').forEach(button => button.addEventListener('click', () => {
     boards.si.category = button.dataset.siCategory;
+    element('si-potential-groups').hidden = boards.si.category !== 'middle';
     document.querySelectorAll('[data-si-category]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    boards.si.page = 1;
+    renderBoard('si');
+  }));
+  document.querySelectorAll('[data-si-potential]').forEach(button => button.addEventListener('click', () => {
+    boards.si.potentialGroup = button.dataset.siPotential;
+    document.querySelectorAll('[data-si-potential]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     boards.si.page = 1;
     renderBoard('si');
   }));
