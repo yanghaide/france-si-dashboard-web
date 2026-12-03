@@ -75,7 +75,8 @@ const fields = {
       ['name', 'SI 名称', 'required'], ['sales', '销售'],
       ['type', 'SI 类型'], ['tier', '26年MTR潜力', 'scale'],
       ['focus', '是否重点', 'boolean'], ['stage', '合作阶段'], ['city', '城市'],
-      ['distributor', '分销商'], ['segment', '客户分组'], ['posClass', 'POS 分类'],
+      ['distributor', '分销商'], ['customerGroup', '看板分组', 'choice', ['中腰客户', '其他客户', '头部客户']],
+      ['segment', '客户细分'], ['posClass', 'POS 分类'],
       ['contact', '建联情况', 'long'],
     ]],
     ['联系人信息', [
@@ -714,6 +715,11 @@ function sortHeader(kind, [key, label]) {
       'data-sort-column="' + key + '" title="' + esc(tooltip) + '" aria-label="' + esc(tooltip) + '"') + '</th>';
 }
 
+function siGroup(row) {
+  return ['中腰客户', '其他客户', '头部客户'].includes(row.customerGroup)
+    ? row.customerGroup : row.potential26?.source ? '中腰客户' : '其他客户';
+}
+
 function potentialGroup(row) {
   const value = row.tier === '' || row.tier == null ? NaN : Number(row.tier);
   return !Number.isFinite(value) || value < 50 ? 'low' : value < 100 ? 'medium' : 'high';
@@ -726,7 +732,7 @@ function renderBoard(kind) {
   const byId = id => element(info.prefix + id);
   const query = fold(element(info.searchId).value.trim()).split(/\s+/).filter(Boolean);
   const matching = info.rows.filter(row => (!project || Boolean(row.archived) === info.archived) &&
-    (kind !== 'si' || info.category === 'all' || (info.category === 'middle') === Boolean(row.potential26?.source)) &&
+    (kind !== 'si' || info.category === 'all' || ({ middle: '中腰客户', other: '其他客户', head: '头部客户' })[info.category] === siGroup(row)) &&
     (kind !== 'si' || info.category !== 'middle' || info.potentialGroup === 'all' || potentialGroup(row) === info.potentialGroup) &&
     (fieldFilters.get(kind)?.matches(row) ?? true) &&
     query.every(term => row.searchText.includes(term)));
@@ -832,7 +838,7 @@ function applyBoardData(data, fromCache=false) {
     try{const key=boardCacheKey();if(key)sessionStorage.setItem(key,JSON.stringify({savedAt:Date.now(),data}));}catch{}
   }
   state.data = data;
-  const clients = data.clients.map(row => ({ ...row, searchText: fold([
+  const clients = data.clients.map(row => ({ ...row, customerGroup: siGroup(row), searchText: fold([
     row.name, row.city, row.sales, row.type, row.tier, row.distributor,
     ...row.products.map(item => item.text), ...row.services.map(item => item.text),
     ...row.projects.flatMap(project => [project.name, project.sku]),
@@ -845,10 +851,11 @@ function applyBoardData(data, fromCache=false) {
   clients.sort((a, b) => Number(b.focus) - Number(a.focus) || (updates(b)[0]?.date || '').localeCompare(updates(a)[0]?.date || '')
     || a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
   boards.si.rows = clients;
-  element('si-middle-count').textContent = '（' + clients.filter(row => row.potential26?.source).length + '）';
-  element('si-other-count').textContent = '（' + clients.filter(row => !row.potential26?.source).length + '）';
+  element('si-middle-count').textContent = '（' + clients.filter(row => siGroup(row) === '中腰客户').length + '）';
+  element('si-other-count').textContent = '（' + clients.filter(row => siGroup(row) === '其他客户').length + '）';
+  element('si-head-count').textContent = '（' + clients.filter(row => siGroup(row) === '头部客户').length + '）';
   element('si-all-count').textContent = '（' + clients.length + '）';
-  const middleClients = clients.filter(row => row.potential26?.source);
+  const middleClients = clients.filter(row => siGroup(row) === '中腰客户');
   for (const group of ['all', 'high', 'medium', 'low']) {
     element('si-potential-' + group + '-count').textContent = '（' + (group === 'all' ? middleClients.length : middleClients.filter(row => potentialGroup(row) === group).length) + '）';
   }
@@ -1954,7 +1961,11 @@ function openEditor(kind, row, options = {}) {
     detailScrollTop: details.open && state.active?.kind === kind && state.active?.id === row?.id ? details.scrollTop : undefined };
   element('editor-title').textContent = options.conversion ? '转为项目 · ' + options.conversion.name : (row ? '编辑 ' + row.name : '添加' + recordLabel(kind));
   element('editor-save').textContent = options.conversion ? '创建并关联项目' : '保存';
-  const data = row || options.data || { ...(options.si ? { siId: options.si } : {}), ...(kind === 'consultation' ? { consultedDate: kpiToday(), stage: '待澄清需求' } : {}) };
+  const data = row ? (kind === 'si' ? { ...row, customerGroup: siGroup(row) } : row) : options.data || {
+    ...(options.si ? { siId: options.si } : {}),
+    ...(kind === 'si' ? { customerGroup: ({ middle: '中腰客户', head: '头部客户', other: '其他客户' })[boards.si.category] || '其他客户' } : {}),
+    ...(kind === 'consultation' ? { consultedDate: kpiToday(), stage: '待澄清需求' } : {}),
+  };
   element('editor-fields').innerHTML = fields[kind].map(([title, group]) => {
     const alwaysOpen = ['借测', '赢单', '需求与方案', '进展与安排'].includes(title) || group.some(([key, , type]) => type === 'required' || key === options.group);
     return '<details class="editor-group"' + (alwaysOpen ? ' open' : '') + '><summary>' + esc(title) +
