@@ -475,7 +475,7 @@ function showCachedBoard(){
 
 const boards = {
   si: {
-    prefix: '', rows: [], page: 1, searchId: 'search', title: '客户列表',
+    prefix: '', rows: [], page: 1, searchId: 'search', title: '客户列表', category: 'middle',
     sortKey: '', sortDirection: 'ascending', sortFields: new Map(),
     columns: [['name', 'SI 客户'], ['tier', '27年MTR潜力'], ['stage', '合作阶段'], ['sales', '销售'], ['updates', '最近进展']],
   },
@@ -713,7 +713,9 @@ function renderBoard(kind) {
   const project = kind === 'project';
   const byId = id => element(info.prefix + id);
   const query = fold(element(info.searchId).value.trim()).split(/\s+/).filter(Boolean);
-  const matching = info.rows.filter(row => (!project || Boolean(row.archived) === info.archived) && (fieldFilters.get(kind)?.matches(row) ?? true) &&
+  const matching = info.rows.filter(row => (!project || Boolean(row.archived) === info.archived) &&
+    (kind !== 'si' || info.category === 'all' || (info.category === 'middle') === Boolean(row.potential27?.source)) &&
+    (fieldFilters.get(kind)?.matches(row) ?? true) &&
     query.every(term => row.searchText.includes(term)));
   byId('sort-field').value = info.sortKey;
   const direction = byId('sort-direction');
@@ -830,6 +832,10 @@ function applyBoardData(data, fromCache=false) {
   clients.sort((a, b) => Number(b.focus) - Number(a.focus) || (updates(b)[0]?.date || '').localeCompare(updates(a)[0]?.date || '')
     || a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
   boards.si.rows = clients;
+  element('si-middle-count').textContent = '（' + clients.filter(row => row.potential27?.source).length + '）';
+  element('si-other-count').textContent = '（' + clients.filter(row => !row.potential27?.source).length + '）';
+  element('si-all-count').textContent = '（' + clients.length + '）';
+  element('si-name-options').replaceChildren(...clients.map(row => new Option(row.name, row.name)));
   boards.project.rows = projects;
   boards.consultation.rows = (data.consultations || []).map(row => ({ ...row, searchText: fold([
     row.name, row.customer, row.contact, row.si, row.sales, row.sku, row.units, row.need, row.proposal,
@@ -1009,6 +1015,12 @@ function flash(message) {
 
 function initApp() {
   document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
+  document.querySelectorAll('[data-si-category]').forEach(button => button.addEventListener('click', () => {
+    boards.si.category = button.dataset.siCategory;
+    document.querySelectorAll('[data-si-category]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    boards.si.page = 1;
+    renderBoard('si');
+  }));
   for (const [kind, info] of Object.entries(boards)) {
     const project = kind === 'project';
     createFieldFilter(kind, recordLabel(kind), () => info.rows, () => boardFilterFields(kind, info.rows), () => refreshFilters(kind));
