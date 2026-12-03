@@ -56,6 +56,13 @@
         <button type="button" data-si-category="other" aria-pressed="false">其他客户 <span id="si-other-count"></span></button>
         <button type="button" data-si-category="all" aria-pressed="false">全部客户 <span id="si-all-count"></span></button>
       </div>
+      <div class="si-potential-groups" id="si-potential-groups" role="group" aria-label="中腰客户按26年MTR潜力分类">
+        <span>26年MTR潜力</span>
+        <button type="button" data-si-potential="all" aria-pressed="true">全部中腰 <span id="si-potential-all-count"></span></button>
+        <button type="button" data-si-potential="high" aria-pressed="false">≥100 <span id="si-potential-high-count"></span></button>
+        <button type="button" data-si-potential="medium" aria-pressed="false">50–99 <span id="si-potential-medium-count"></span></button>
+        <button type="button" data-si-potential="low" aria-pressed="false">＜50（含空白） <span id="si-potential-low-count"></span></button>
+      </div>
       <div class="controls">
         <label class="search"><span data-icon="search"></span><span class="sr-only">快速查找客户、产品或项目</span><input id="search" type="search" placeholder="快速查找客户名称、产品或项目" autocomplete="off" list="si-name-options"><datalist id="si-name-options"></datalist></label>
         <button type="button" id="clear" class="quiet">清除筛选</button>
