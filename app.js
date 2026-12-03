@@ -80,7 +80,7 @@ const fields = {
     ]],
     ['跟进记录', [
       ['updates', '最近进展', 'entries'], ['next', '下一步', 'entries'],
-      ['risks', '风险', 'entries'], ['notionNotes', '会议纪要与客户档案', 'entries'],
+      ['risks', '风险', 'entries'], ['notionNotes', '客户履历与会议纪要', 'entries'],
     ]],
     ['机会与资料', [
       ['products', '产品机会与导入', 'entries'], ['services', '服务机会与导入', 'entries'],
@@ -829,7 +829,7 @@ function applyBoardData(data, fromCache=false) {
     row.name, ...row.aliases, row.city, row.sales, row.type, row.tier, row.distributor,
     ...row.products.map(item => item.text), ...row.services.map(item => item.text),
     ...row.projects.flatMap(project => [project.name, project.sku]),
-    ...updates(row).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
+    ...updates(row).map(item => item.text), ...(row.notionNotes || []).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
   ].join(' ')) }));
   const projects = data.projects.map(row => ({ ...row, searchText: fold([
     row.name, row.si, row.sales, row.sku, row.loanProduct, row.summary, row.reportDate, row.winDate, row.projectUrl,
