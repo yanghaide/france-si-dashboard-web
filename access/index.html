@@ -11,7 +11,7 @@ label{display:block;font-weight:650;margin:0 0 8px}input,select,button{font:inhe
 input,select{width:100%;border:1px solid #bbcfc1;padding:9px 12px;background:#fff}
 button{cursor:pointer;border:0;background:#166e4c;color:white;padding:9px 17px;font-weight:650}
 button:disabled{opacity:.55;cursor:default}.secondary{background:#e9f1eb;color:#24543b}.danger{background:#fff2f1;color:#a23a30}
-.tablebox{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:14px 11px;border-bottom:1px solid #e6eee8}
+.list-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.list-head h2{margin:0}.email-search{width:min(100%,300px)}.tablebox{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:14px 11px;border-bottom:1px solid #e6eee8}
 th{font-size:13px;color:#637a6a}td:first-child{font-weight:600;overflow-wrap:anywhere}.actions{display:flex;gap:7px;flex-wrap:wrap}
 td select{min-width:170px}.note{font-size:13px;margin:14px 0 0}.checks{display:flex;gap:11px;flex-wrap:wrap}.checks label{display:inline-flex;align-items:center;gap:6px;font-weight:500;margin:0;padding:9px 10px;border:1px solid #d8e7dc;border-radius:8px;white-space:nowrap}.checks input{width:auto;min-height:auto;margin:0}.state{font-size:12px;color:#567160;display:block;margin-top:5px}.status{min-height:22px;color:#176445;margin-top:14px}.status.error{color:#a4312b}
 @media(max-width:700px){.form{grid-template-columns:1fr}.wrap{margin:24px auto}.card{padding:18px}h1{font-size:25px}}
@@ -22,7 +22,7 @@ td select{min-width:170px}.note{font-size:13px;margin:14px 0 0}.checks{display:f
 <div><label for="email">登录邮箱</label><input id="email" type="email" autocomplete="email" required placeholder="name@example.com"></div>
 <div><label>访问权限（可多选）</label><div class="checks" id="new-roles"><label><input type="checkbox" value="devis" checked>Devis 生成器</label><label><input type="checkbox" value="upsell">Upsell 看板</label><label><input type="checkbox" value="full">完整看板</label></div></div>
 <button type="submit">添加账号</button></form><p class="note">新账号首次登录时密码留空，再设置个人密码。完整看板包含 Devis 与 Upsell 功能。取消全部勾选并保存后，账号会暂停访问；之后可重新勾选并保存。只有负责人能管理账号和价格表。</p></section>
-<section class="card"><h2>已授权账号</h2><div class="tablebox"><table><thead><tr><th>邮箱 / 状态</th><th>访问权限（可多选）</th><th>操作</th></tr></thead><tbody id="accounts"><tr><td colspan="3">正在读取…</td></tr></tbody></table></div><p id="status" class="status" role="status" aria-live="polite"></p></section></main>
+<section class="card"><div class="list-head"><h2>已授权账号</h2><input id="email-search" class="email-search" type="search" aria-label="搜索邮箱" placeholder="搜索邮箱" autocomplete="off"></div><div class="tablebox"><table><thead><tr><th>邮箱 / 状态</th><th>访问权限（可多选）</th><th>操作</th></tr></thead><tbody id="accounts"><tr><td colspan="3">正在读取…</td></tr></tbody></table></div><p id="status" class="status" role="status" aria-live="polite"></p></section></main>
 <script type="module">
 import {config} from '../config.js';
 const api=config.url+'/functions/v1/access-admin',key='france-si-session',owner='fanyanghai@gmail.com';
@@ -53,7 +53,9 @@ function roleControls(selected,locked=false){
 const checkedRoles=container=>[...container.querySelectorAll('input:checked')].map(input=>input.value);
 function render(){
  const tbody=$('accounts');tbody.replaceChildren();
- for(const item of rows){
+ const query=$('email-search').value.trim().toLowerCase();
+ const visible=rows.filter(item=>item.email.toLowerCase().includes(query));
+ for(const item of visible){
   const tr=document.createElement('tr'),email=document.createElement('td'),scopeCell=document.createElement('td'),action=document.createElement('td'),controls=document.createElement('div');
   email.textContent=item.email;const state=document.createElement('span');state.className='state';state.textContent=!(item.roles||[]).length?'无权限 · 访问已暂停':item.must_set_password?'待首次设置密码':'已设置密码';email.append(state);
   const roles=roleControls(item.roles??[item.scope],item.email===owner);scopeCell.append(roles);controls.className='actions';
@@ -71,9 +73,10 @@ function render(){
    controls.append(remove)}
   action.append(controls);tr.append(email,scopeCell,action);tbody.append(tr);
  }
- if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=3;td.textContent='暂无授权账号';tr.append(td);tbody.append(tr)}
+ if(!visible.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=3;td.textContent=query?'没有匹配的邮箱':'暂无授权账号';tr.append(td);tbody.append(tr)}
 }
 async function load(){try{rows=(await request()).accounts||[];render()}catch(e){message(e.message,true);$('accounts').replaceChildren()}}
+$('email-search').addEventListener('input',render);
 $('add-form').addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter,roles=checkedRoles($('new-roles'));button.disabled=true;const email=$('email').value.trim().toLowerCase();try{await request('PUT',{email,roles});$('email').value='';message('已添加 '+email+'。首次登录时密码留空。');await load()}catch(err){message(err.message,true)}finally{button.disabled=false}});
 $('logout').addEventListener('click',async()=>{
  let session;try{session=JSON.parse(localStorage.getItem(key)||'null')}catch{}
