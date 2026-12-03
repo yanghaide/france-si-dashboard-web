@@ -20,13 +20,13 @@ td select{min-width:170px}.note{font-size:13px;margin:14px 0 0}.checks{display:f
 <main class="wrap"><h1>账号权限</h1><p>按邮箱管理访问范围。新账号使用首页的邮箱登录链接，首次登录后权限自动生效。</p>
 <section class="card"><h2>添加账号</h2><form id="add-form" class="form">
 <div><label for="email">登录邮箱</label><input id="email" type="email" autocomplete="email" required placeholder="name@example.com"></div>
-<div><label>访问权限（可多选）</label><div class="checks" id="new-roles"><label><input type="checkbox" value="devis" checked>Devis 生成器</label><label><input type="checkbox" value="upsell">Upsell 看板</label><label><input type="checkbox" value="full">完整看板</label><label><input type="checkbox" value="none">无权限</label></div></div>
-<button type="submit">添加账号</button></form><p class="note">新账号首次登录时密码留空，再设置个人密码。完整看板包含 Devis 与 Upsell 功能。选择“无权限”会保留账号但暂停访问，之后可重新开启；只有负责人能管理账号和价格表。</p></section>
+<div><label>访问权限（可多选）</label><div class="checks" id="new-roles"><label><input type="checkbox" value="devis" checked>Devis 生成器</label><label><input type="checkbox" value="upsell">Upsell 看板</label><label><input type="checkbox" value="full">完整看板</label></div></div>
+<button type="submit">添加账号</button></form><p class="note">新账号首次登录时密码留空，再设置个人密码。完整看板包含 Devis 与 Upsell 功能。取消全部勾选并保存后，账号会暂停访问；之后可重新勾选并保存。只有负责人能管理账号和价格表。</p></section>
 <section class="card"><h2>已授权账号</h2><div class="tablebox"><table><thead><tr><th>邮箱 / 状态</th><th>访问权限（可多选）</th><th>操作</th></tr></thead><tbody id="accounts"><tr><td colspan="3">正在读取…</td></tr></tbody></table></div><p id="status" class="status" role="status" aria-live="polite"></p></section></main>
 <script type="module">
 import {config} from '../config.js';
 const api=config.url+'/functions/v1/access-admin',key='france-si-session',owner='fanyanghai@gmail.com';
-const $=id=>document.getElementById(id),labels={devis:'Devis 生成器',upsell:'Upsell 看板',full:'完整看板',none:'无权限'};
+const $=id=>document.getElementById(id),labels={devis:'Devis 生成器',upsell:'Upsell 看板',full:'完整看板'};
 let rows=[];
 function message(value,error=false){$('status').textContent=value;$('status').classList.toggle('error',error)}
 async function token(){
@@ -45,19 +45,12 @@ function roleControls(selected,locked=false){
  const container=document.createElement('div');container.className='checks';
  for(const [value,label] of Object.entries(labels)){
   const wrapper=document.createElement('label'),input=document.createElement('input');
-  input.type='checkbox';input.value=value;input.checked=value==='none'?!selected.length:selected.includes(value);input.disabled=locked;
+  input.type='checkbox';input.value=value;input.checked=selected.includes(value);input.disabled=locked;
   wrapper.append(input,document.createTextNode(label));container.append(wrapper);
  }
- container.addEventListener('change',event=>syncNone(container,event.target));
  return container;
 }
-function syncNone(container,changed){
- const none=container.querySelector('input[value="none"]');
- if(changed===none&&none.checked)container.querySelectorAll('input:not([value="none"])').forEach(input=>input.checked=false);
- else if(changed!==none&&changed.checked)none.checked=false;
- if(!container.querySelector('input:not([value="none"]):checked'))none.checked=true;
-}
-const checkedRoles=container=>[...container.querySelectorAll('input:checked:not([value="none"])')].map(input=>input.value);
+const checkedRoles=container=>[...container.querySelectorAll('input:checked')].map(input=>input.value);
 function render(){
  const tbody=$('accounts');tbody.replaceChildren();
  for(const item of rows){
@@ -89,6 +82,5 @@ $('logout').addEventListener('click',async()=>{
  location.replace('../');
 });
 addEventListener('storage',event=>{if(event.key===key&&!event.newValue)location.replace('../')});
-$('new-roles').addEventListener('change',event=>syncNone($('new-roles'),event.target));
 load();
 </script></body></html>
