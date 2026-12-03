@@ -286,10 +286,6 @@ $("productSearch").addEventListener("focus",showProductOptions);
 $("productOptions").addEventListener("mousedown",event=>event.preventDefault());
 $("productOptions").addEventListener("click",event=>{const button=event.target.closest("[data-product-option]");if(button)addSearchedProduct(productCandidates()[+button.dataset.productOption])});
 document.addEventListener("click",event=>{if(!event.target.closest(".product-search-wrap")){$("productOptions").hidden=true;$("productSearch").setAttribute("aria-expanded","false")}});
-$("addProductBtn").addEventListener("click",()=>{
- const items=productCandidates(),query=$("productSearch").value.trim().toLowerCase();
- addSearchedProduct(items.find(x=>x.sku.toLowerCase()===query||String(x.pn||"").toLowerCase()===query)||items[activeProductIndex]);
-});
 $("productBody").addEventListener("change",e=>{
  const i=+(e.target.dataset.productModel??e.target.dataset.productQty);
  if(e.target.dataset.productModel!==undefined){const p=priceRows.find(x=>x.kind==="Product"&&x.sku===e.target.value);if(p)selectedProducts[i]={...p,qty:selectedProducts[i].qty};}
