@@ -298,7 +298,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .project-todos .todo-done label span { text-decoration: line-through; color: var(--muted); }
 .project-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
 .project-facts dt { color: var(--muted); }
-.project-facts dd { margin: 0; overflow-wrap: anywhere; }
+.project-facts dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .project-card-link { display: inline-block; margin-top: 6px; font-size: 12px; }
 #project-drawer-content .error { margin-inline: 0; }
 @media (max-width: 390px) {
