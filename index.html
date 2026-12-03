@@ -51,8 +51,13 @@
         <div><h2 id="list-title">客户列表</h2><span id="count-results" class="result-total" aria-live="polite"></span></div>
         <button type="button" id="add-si" class="primary" disabled data-add="si">＋ 添加 SI</button>
       </div>
+      <div class="si-categories" role="group" aria-label="客户分类">
+        <button type="button" data-si-category="middle" aria-pressed="true">中腰客户 <span id="si-middle-count"></span></button>
+        <button type="button" data-si-category="other" aria-pressed="false">其他客户 <span id="si-other-count"></span></button>
+        <button type="button" data-si-category="all" aria-pressed="false">全部客户 <span id="si-all-count"></span></button>
+      </div>
       <div class="controls">
-        <label class="search"><span data-icon="search"></span><span class="sr-only">搜索客户、产品或项目</span><input id="search" type="search" placeholder="搜客户、产品或项目" autocomplete="off"></label>
+        <label class="search"><span data-icon="search"></span><span class="sr-only">快速查找客户、产品或项目</span><input id="search" type="search" placeholder="快速查找客户名称、产品或项目" autocomplete="off" list="si-name-options"><datalist id="si-name-options"></datalist></label>
         <button type="button" id="clear" class="quiet">清除筛选</button>
         <div class="sort-controls">
           <label><span>排序</span><select id="sort-field" aria-label="SI排序字段" disabled><option value="">默认顺序</option></select></label>
