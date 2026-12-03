@@ -73,7 +73,7 @@ const fields = {
   si: [
     ['客户资料', [
       ['name', 'SI 名称', 'required'], ['aliases', '别名', 'lines'], ['sales', '销售'],
-      ['type', 'SI 类型'], ['tier', '客户规模', 'scale'],
+      ['type', 'SI 类型'], ['tier', '27年MTR潜力', 'scale'],
       ['focus', '是否重点', 'boolean'], ['stage', '合作阶段'], ['city', '城市'],
       ['distributor', '分销商'], ['segment', '客户分组'], ['posClass', 'POS 分类'],
       ['meeting', '例会情况'], ['contact', '建联情况', 'long'],
@@ -477,7 +477,7 @@ const boards = {
   si: {
     prefix: '', rows: [], page: 1, searchId: 'search', title: '客户列表',
     sortKey: '', sortDirection: 'ascending', sortFields: new Map(),
-    columns: [['name', 'SI 客户'], ['tier', '客户规模'], ['stage', '合作阶段'], ['sales', '销售'], ['updates', '最近进展']],
+    columns: [['name', 'SI 客户'], ['tier', '27年MTR潜力'], ['stage', '合作阶段'], ['sales', '销售'], ['updates', '最近进展']],
   },
   project: {
     prefix: 'project-', rows: [], page: 1, searchId: 'project-search', title: '项目列表', archived: false,
@@ -946,10 +946,10 @@ function recordDetails(kind, row) {
   const recent = si ? section('最近进展',
     listOf(updates(row)) || '<p class="missing">暂无进展记录。</p>',
     editRecordLink(kind, row, '管理记录', 'updates')) : '';
-  const scaleSource = si && row.potential26 ? section('客户规模来源',
-    '<p>' + esc(row.potential26.field) + ' · ' + esc(row.potential26.value || '待补') + '</p>' +
-    '<div class="entry-meta">' + sourceLink(row.potential26.source) + '</div>' +
-    note(row.tierOrigin === 'manual' ? '当前使用手动填写的客户规模。' : '当前使用中腰表潜力。')) : '';
+  const scaleSource = si && row.potential27 ? section('27年MTR潜力来源',
+    '<p>' + esc(row.potential27.field) + ' · ' + esc(row.potential27.value || '待补') + '</p>' +
+    '<div class="entry-meta">' + sourceLink(row.potential27.source) + '</div>' +
+    note(row.tierOrigin === 'manual' ? '当前使用手动填写的27年MTR潜力。' : '当前使用最新中腰表的27年MTR潜力。')) : '';
   const [profile, ...otherGroups] = fields[kind];
   return '<div class="drawer-heading"><h2 id="drawer-title">' + esc(row.name) + '</h2><div class="actions detail-actions">' +
     editRecordLink(kind, row, '编辑' + recordLabel(kind)) +
@@ -1931,11 +1931,11 @@ function openEditor(kind, row, options = {}) {
     if (!data.projectId) stage.querySelector('option[value="已转项目"]')?.remove();
     stage.disabled = Boolean(data.projectId);
   }
-  if (kind === 'si' && row?.potential26) {
-    const sourceValue = row.potential26.value ? row.potential26.value.replace(/V$/i, '') + 'V' : '';
+  if (kind === 'si' && row?.potential27) {
+    const sourceValue = row.potential27.value || '';
     form.elements.namedItem('tier').closest('label').insertAdjacentHTML('afterend',
-      '<div class="wide scale-source"><p class="minor">' + esc(row.potential26.field) + ' · ' +
-      esc(sourceValue || '待补') + '</p>' + action('使用中腰表规模', 'quiet', 'id="use-source-tier"') + '</div>');
+      '<div class="wide scale-source"><p class="minor">' + esc(row.potential27.field) + ' · ' +
+      esc(sourceValue || '待补') + '</p>' + action('使用27年MTR潜力', 'quiet', 'id="use-source-tier"') + '</div>');
     element('use-source-tier').addEventListener('click', () => {
       form.elements.namedItem('tier').value = sourceValue;
       editing.dirty = true;
