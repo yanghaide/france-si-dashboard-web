@@ -91,3 +91,5 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 @media(max-width:700px){.editor-add-grid{grid-template-columns:1fr}.editor-add .export{margin-left:0}}
 
 .editor-inline{border-top:1px solid #dbe8dc;margin-top:22px;padding-top:22px}
+
+.editor-group{margin:22px 0}.editor-group h3{font-size:18px;margin:0 0 12px}.editor-group+.editor-group{border-top:1px solid var(--line);padding-top:20px}.editor-group .editor-add{margin-top:14px}.editor-group .editor-add-grid{grid-template-columns:minmax(240px,1fr) 110px;align-items:end}.editor-group .editor-add>button{margin-top:12px}@media(max-width:700px){.editor-group .editor-add-grid{grid-template-columns:1fr}}
