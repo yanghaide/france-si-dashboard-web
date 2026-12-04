@@ -118,3 +118,7 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 .editor-group-search{gap:6px;flex-wrap:nowrap;width:auto;max-width:100%}
 .editor-group-search input{width:205px;min-width:0}
 @media(max-width:700px){.editor-group-search{width:auto;max-width:100%}.editor-group-search input{flex:1;width:175px}.editor-inline-add{margin-top:0}}
+
+/* Keep product names legible when hovering a search result. */
+.product-options .product-option:hover:not(:disabled),.product-options .product-option.active{background:#e9f5ec;color:#145c39;box-shadow:none;transform:none}
+.product-options .product-option:hover:not(:disabled) small,.product-options .product-option.active small{color:#4f7460}
