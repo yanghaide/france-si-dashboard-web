@@ -862,7 +862,7 @@ function applyBoardData(data, fromCache=false) {
   state.data = data;
   const clients = data.clients.map(row => ({ ...row, customerGroup: siGroup(row), searchText: fold([
     row.name, row.city, row.sales, row.type, row.tier, row.distributor,
-    ...row.products.map(item => item.text), ...row.services.map(item => item.text),
+    ...row.products.map(item => item.text), ...(Array.isArray(row.services) ? row.services : []).map(item => item.text),
     ...row.projects.flatMap(project => [project.name, project.sku]),
     ...updates(row).map(item => item.text), ...(row.todos || []).map(item => item.text), row.profileSummary, ...(row.contacts || []), ...(row.meetings || []).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
   ].join(' ')) }));
