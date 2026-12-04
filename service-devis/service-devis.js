@@ -242,7 +242,7 @@ function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
  $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("resetBtn").hidden=mode!=="service";
- $("serviceTypeField").hidden=mode==="product";$("defaultTermField").hidden=mode==="product";$("termHint").hidden=mode==="product";$("scanBtn").hidden=mode==="product";$("resultIntro").hidden=mode==="product";
+ $("serviceTypeField").hidden=mode==="product";$("defaultTermField").hidden=mode==="product";$("termHint").hidden=mode==="product";$("primecareByodHint").hidden=mode==="product"||$("serviceType").value!=="primecare";$("scanBtn").hidden=mode==="product";$("resultIntro").hidden=mode==="product";
  $("scanBtn").textContent=mode==="both"?"匹配所选产品的服务":$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis 并匹配 PrimeCare";
  $("optionsSubtitle").textContent=mode==="product"?"搜索产品型号或 PN，调整数量后导出。":mode==="service"?"上传客户 Devis，选择服务类型和年限，再读取匹配。":"先搜索添加产品，再选择服务类型和默认年限并匹配。";
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
@@ -332,6 +332,7 @@ function runMatch(){
 $("serviceType").addEventListener("change",()=>{
  $("defaultTerm").innerHTML=($("serviceType").value==="ams"?[1,2,3]:[2,3,4,5]).map(n=>`<option value="${n}">${n} 年</option>`).join("");
  $("termHint").textContent=$("serviceType").value==="ams"?"AMS 根据 Devis 产品型号自动匹配，可逐行调整 1/2/3 年。":"PrimeCare 按价格表 Serie 与产品型号自动匹配，可调整 2/3/4/5 年；也可手动添加。";
+ $("primecareByodHint").hidden=$("quoteMode").value==="product"||$("serviceType").value!=="primecare";
  $("scanBtn").textContent=$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis，手动添加 PrimeCare";
  matches=[];$("resultPanel").classList.add("hide");
 });
