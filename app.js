@@ -1,4 +1,4 @@
-import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261204-login-ui-fix';
+import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261204-email-password';
 await ready();
 const projectStages = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', '丢单', '搁置', '其他'];
 const projectWinLabel = value => value === '是' ? '已赢单' : '未赢单';
