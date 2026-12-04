@@ -135,8 +135,64 @@ export async function ready() {
     } finally { button.disabled = false; }
   });
 
+  const setForm = document.getElementById('set-password-form');
+  const emailPassword = document.getElementById('email-password');
+  const loginWithEmailPassword = async password => {
+    const fresh = await authCall('token?grant_type=password', {
+      email: email.value.trim().toLowerCase(), password,
+    });
+    fresh.expires_at = Date.now() / 1000 + fresh.expires_in;
+    storeSession(fresh);
+    await enter(fresh);
+    finishLogin();
+  };
   emailForm.addEventListener('submit', async event => {
     event.preventDefault();
+    emailError.textContent = '';
+    if (!email.reportValidity()) return;
+    if (!emailPassword.value) {
+      emailForm.hidden = true;
+      setForm.hidden = false;
+      document.getElementById('new-password').focus();
+      return;
+    }
+    const button = document.getElementById('email-password-login');
+    button.disabled = true;
+    try { await loginWithEmailPassword(emailPassword.value); }
+    catch (error) {
+      emailError.textContent = error.message === '该账号未获授权。'
+        ? error.message : '邮箱或密码错误，请重试。首次登录可将密码留空。';
+      showLogin();
+    } finally { button.disabled = false; }
+  });
+  document.getElementById('back-login').addEventListener('click', () => {
+    setForm.hidden = true;
+    emailForm.hidden = false;
+  });
+  setForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const message = document.getElementById('set-password-error');
+    const next = document.getElementById('new-password').value;
+    message.textContent = '';
+    if (next !== document.getElementById('confirm-password').value) {
+      message.textContent = '两次密码不一致。';
+      return;
+    }
+    const button = event.submitter;
+    button.disabled = true;
+    try {
+      const response = await fetch(config.url + '/functions/v1/access-admin/claim', {
+        method: 'POST',
+        headers: { apikey: config.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.value.trim().toLowerCase(), password: next }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw Error(data.error || '设置密码失败。');
+      await loginWithEmailPassword(next);
+    } catch (error) { message.textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+  document.getElementById('send-link').addEventListener('click', async () => {
     emailError.textContent = '';
     if (!email.reportValidity()) return;
     const button = document.getElementById('send-link');
@@ -145,7 +201,8 @@ export async function ready() {
       await authCall('otp?redirect_to=' + encodeURIComponent(config.siteUrl), {
         email: email.value.trim(), create_user: true,
       });
-      document.getElementById('login-hint').textContent = '登录链接已发送，请查看邮箱和垃圾邮件，并在这台电脑上打开邮件中的链接。';
+      document.getElementById('login-hint').textContent =
+        '登录链接已发送，请查看邮箱和垃圾邮件，并在这台电脑上打开邮件中的链接。';
     } catch (error) { emailError.textContent = error.message; }
     finally { button.disabled = false; }
   });
