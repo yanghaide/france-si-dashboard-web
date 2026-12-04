@@ -25,7 +25,7 @@ td select{min-width:170px}.note{font-size:13px;margin:14px 0 0}.checks{display:f
 <section class="card"><div class="list-head"><h2>已授权账号</h2><input id="email-search" class="email-search" type="search" aria-label="搜索邮箱" placeholder="搜索邮箱" autocomplete="off"></div><div class="tablebox"><table><thead><tr><th>邮箱 / 状态</th><th>访问权限（可多选）</th><th>操作</th></tr></thead><tbody id="accounts"><tr><td colspan="3">正在读取…</td></tr></tbody></table></div><p id="status" class="status" role="status" aria-live="polite"></p></section></main>
 <script type="module">
 import {config} from '../config.js';
-const api=config.url+'/functions/v1/access-admin',key='france-si-session',owners=['fanyanghai@gmail.com','yanghai.fan@yealink.com'];
+const api=config.url+'/functions/v1/access-admin',key='france-si-session',owner='fanyanghai@gmail.com';
 const $=id=>document.getElementById(id),labels={devis:'Devis 生成器',upsell:'Upsell 看板',full:'完整看板'};
 let rows=[];
 function message(value,error=false){$('status').textContent=value;$('status').classList.toggle('error',error)}
@@ -58,8 +58,8 @@ function render(){
  for(const item of visible){
   const tr=document.createElement('tr'),email=document.createElement('td'),scopeCell=document.createElement('td'),action=document.createElement('td'),controls=document.createElement('div');
   email.textContent=item.email;const state=document.createElement('span');state.className='state';state.textContent=!(item.roles||[]).length?'无权限 · 访问已暂停':item.must_set_password?'待首次设置密码':'已设置密码';email.append(state);
-  const roles=roleControls(item.roles??[item.scope],owners.includes(item.email));scopeCell.append(roles);controls.className='actions';
-  if(!owners.includes(item.email)){
+  const roles=roleControls(item.roles??[item.scope],item.email===owner);scopeCell.append(roles);controls.className='actions';
+  if(item.email!==owner){
    const save=document.createElement('button');save.className='secondary';save.textContent='保存';save.disabled=true;
    roles.addEventListener('change',()=>{save.disabled=JSON.stringify(checkedRoles(roles).sort())===JSON.stringify([...item.roles].sort())});
    save.addEventListener('click',async()=>{const selected=checkedRoles(roles);save.disabled=true;try{await request('PUT',{email:item.email,roles:selected});message('已更新 '+item.email+' 的权限。');await load()}catch(e){message(e.message,true);save.disabled=false}});
@@ -68,7 +68,7 @@ function render(){
   const reset=document.createElement('button');reset.className='secondary';reset.textContent='重置密码';
   reset.addEventListener('click',async()=>{if(!confirm('重置 '+item.email+' 的密码？重置后该账号需使用空密码重新设置。'))return;reset.disabled=true;try{await request('POST',{email:item.email},'/reset');message('已重置 '+item.email+'。首次登录时密码留空。');await load()}catch(e){message(e.message,true);reset.disabled=false}});
   controls.append(reset);
-  if(!owners.includes(item.email)){const remove=document.createElement('button');remove.className='danger';remove.textContent='移除';
+  if(item.email!==owner){const remove=document.createElement('button');remove.className='danger';remove.textContent='移除';
    remove.addEventListener('click',async()=>{if(!confirm('移除 '+item.email+' 的访问权限？'))return;remove.disabled=true;try{await request('DELETE',{email:item.email});message('已移除 '+item.email+'。');await load()}catch(e){message(e.message,true);remove.disabled=false}});
    controls.append(remove)}
   action.append(controls);tr.append(email,scopeCell,action);tbody.append(tr);
