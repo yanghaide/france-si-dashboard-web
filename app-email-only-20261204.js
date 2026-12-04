@@ -89,7 +89,7 @@ const fields = {
       ['meetings', '会议记录', 'meetings'],
     ]],
     ['跟进记录', [
-      ['updates', '最近进展', 'entries'], ['next', '下一步', 'entries'],
+      ['updates', '最近进展', 'entries'], ['next', '下一步', 'entries'], ['todos', '待办', 'todos'],
     ]],
     ['机会与资料', [
       ['products', '产品机会与导入', 'entries'], ['extra', '自定义字段', 'extra'],
@@ -485,7 +485,7 @@ const boards = {
   si: {
     prefix: '', rows: [], page: 1, searchId: 'search', title: '客户列表', category: 'middle', potentialGroup: 'all',
     sortKey: '', sortDirection: 'ascending', sortFields: new Map(),
-    columns: [['name', 'SI 客户'], ['tier', '26年MTR潜力'], ['stage', '合作阶段'], ['sales', '销售'], ['updates', '最近进展']],
+    columns: [['name', 'SI 客户'], ['tier', '26年MTR潜力'], ['stage', '合作阶段'], ['sales', '销售'], ['updates', '最近进展'], ['todos', '待办']],
   },
   project: {
     prefix: 'project-', rows: [], page: 1, searchId: 'project-search', title: '项目列表', archived: false,
@@ -526,6 +526,7 @@ function customerCells(row) {
     row.tier ? pill(row.tier) : unknown(), stagePill(row.stage), esc(row.sales) || unknown(),
     '<span class="progress-cell">' + (last ? esc(last.text) : unknown('近期进展待补')) + '</span>' +
       note(last?.date || (last ? '日期待补' : '')),
+    projectTodoList(row, 'si'),
     editLink('si', row),
   ];
 }
@@ -594,6 +595,27 @@ async function saveConsultationInline(control) {
     document.querySelectorAll('[data-inline-consultation="' + row.id + '"]').forEach(item => {
       item.disabled = item.hasAttribute('data-consultation-stage') && Boolean(findRecord('consultation', row.id)?.projectId);
     });
+  }
+}
+
+const siTodoPending = new Set();
+async function saveSiTodoInline(control) {
+  const id = control.dataset.inlineSi, row = findRecord('si', id);
+  const index = Number(control.dataset.siTodo);
+  if (!row?.todos?.[index] || siTodoPending.has(id)) return;
+  siTodoPending.add(id);
+  document.querySelectorAll('[data-inline-si="' + id + '"]').forEach(element => { element.disabled = true; });
+  try {
+    const saved = await mutate('si', row, 'PUT', {
+      ...row, todos: row.todos.map((item, position) => position === index ? { ...item, done: control.checked } : item),
+    });
+    await afterMutation('已保存待办状态', saved);
+  } catch (error) {
+    control.checked = row.todos[index].done;
+    flash(error.message);
+  } finally {
+    siTodoPending.delete(id);
+    document.querySelectorAll('[data-inline-si="' + id + '"]').forEach(element => { element.disabled = false; });
   }
 }
 
@@ -842,7 +864,7 @@ function applyBoardData(data, fromCache=false) {
     row.name, row.city, row.sales, row.type, row.tier, row.distributor,
     ...row.products.map(item => item.text), ...row.services.map(item => item.text),
     ...row.projects.flatMap(project => [project.name, project.sku]),
-    ...updates(row).map(item => item.text), row.profileSummary, ...(row.contacts || []), ...(row.meetings || []).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
+    ...updates(row).map(item => item.text), ...(row.todos || []).map(item => item.text), row.profileSummary, ...(row.contacts || []), ...(row.meetings || []).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
   ].join(' ')) }));
   const projects = data.projects.map(row => ({ ...row, searchText: fold([
     row.name, row.si, row.sales, row.sku, row.loanProduct, row.summary, row.reportDate, row.winDate, row.projectUrl,
@@ -1062,6 +1084,10 @@ function initApp() {
     sortField.addEventListener('change', () => setSort(kind, sortField.value, 'ascending'));
     element(info.prefix + 'sort-direction').addEventListener('click', () => setSort(kind, info.sortKey, otherDirection()));
     const list = element(info.prefix + 'list');
+    if (kind === 'si') list.addEventListener('change', event => {
+      const control = event.target.closest('[data-inline-si]');
+      if (control) saveSiTodoInline(control);
+    });
     if (project) list.addEventListener('change', event => {
       const control = event.target.closest('[data-inline-project]');
       if (control) saveProjectInline(control);
@@ -1104,6 +1130,8 @@ function initApp() {
     (state.trigger?.isConnected ? state.trigger : element(state.tab === 'upsell' ? 'up-search' : state.tab === 'kpi' ? 'kpi-search' : boards[state.tab].searchId)).focus({ preventScroll: true });
   });
   details.addEventListener('change', event => {
+    const siTodo = event.target.closest('[data-inline-si]');
+    if (siTodo) saveSiTodoInline(siTodo);
     const control = event.target.closest('[data-inline-project]');
     if (control) saveProjectInline(control);
     const consultation = event.target.closest('[data-inline-consultation]');
