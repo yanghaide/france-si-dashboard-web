@@ -109,3 +109,12 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 .quote-buttons button,.quote-buttons .editor-mode-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:35px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:14px;font-weight:720;white-space:nowrap;box-shadow:none;transform:none}
 .quote-buttons button:hover:not(:disabled){background:#f6f8fb;color:var(--ink);box-shadow:none;transform:none}
 .quote-buttons button[aria-pressed="true"],.quote-buttons .editor-mode-btn[aria-pressed="true"]{background:#fff;color:var(--green);border:0;box-shadow:0 1px 3px #1323371b}
+
+/* Keep quote tabs and editor controls close to their content. */
+#productSection{margin-top:0}
+.quote-choice{margin-bottom:-7px}
+.editor-group{margin:12px 0}
+.editor-group-head{margin-bottom:5px;gap:8px}
+.editor-group-search{gap:6px;flex-wrap:nowrap;width:auto;max-width:100%}
+.editor-group-search input{width:205px;min-width:0}
+@media(max-width:700px){.editor-group-search{width:auto;max-width:100%}.editor-group-search input{flex:1;width:175px}.editor-inline-add{margin-top:0}}
