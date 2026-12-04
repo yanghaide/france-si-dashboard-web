@@ -830,10 +830,10 @@ function editorMessage(message,error=false){const node=$("editorStatus");node.te
 function setEditorMode(active){
  editorActive=active;
  $("editorPanel").classList.toggle("hide",!active);
- $("editorToggleBtn").setAttribute("aria-expanded",String(active));
- $("editorToggleBtn").textContent=active?"关闭已有 Devis 编辑":"编辑已有 Devis";
+ $("editorToggleBtn").setAttribute("aria-pressed",String(active));
+ document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(!active&&button.dataset.quoteMode===$("quoteMode").value)));
  for(const id of ["devisUploadArea","productSection","serviceTypeField","defaultTermField","termHint","primecareByodHint","scanBtn","resetBtn","status","resultPanel"]){const node=$(id);if(node)node.hidden=active;}
- if(active){$("optionsSubtitle").textContent="上传原始 Devis，识别后调整产品和服务清单。";$("editorFile").focus();}
+ if(active)$("optionsSubtitle").textContent="上传原始 Devis，分别核对产品和服务并调整数量。";
  else $("optionsSubtitle").textContent="先选择报价类型，再添加产品或上传客户 Devis";
 }
 function editorReadColumns(wb,header){
@@ -846,7 +846,7 @@ function editorRender(){
  const active=editorItems.filter(x=>!x.deleted);
  for(const [type,id,label] of [["Product","editorProductRows","产品"],["Service","editorServiceRows","服务"]]){
   const items=active.filter(x=>x.type===type);
-  $(id).innerHTML=items.map(item=>'<tr><td>'+escapeHtml(item.model)+'</td><td>'+escapeHtml(item.pn||"")+'</td><td>'+Number(item.qty||1)+'</td><td><button type="button" class="editor-delete" data-editor-delete="'+item.id+'">删除</button></td></tr>').join("")||'<tr><td colspan="4">暂无'+label+'行。</td></tr>';
+  $(id).innerHTML=items.map(item=>'<tr><td>'+escapeHtml(item.model)+'</td><td>'+escapeHtml(item.pn||"")+'</td><td><input class="editor-row-qty" data-editor-qty="'+item.id+'" aria-label="'+label+' '+escapeHtml(item.model)+' 数量" type="number" min="1" step="1" value="'+item.qty+'"></td><td><button type="button" class="editor-delete" data-editor-delete="'+item.id+'">删除</button></td></tr>').join("")||'<tr><td colspan="4">暂无'+label+'行。</td></tr>';
  }
  const p=active.filter(x=>x.type==="Product").length,s=active.length-p;
  $("editorSummary").innerHTML='<span>文件：<strong>'+escapeHtml(editorFileName)+'</strong></span><span>产品：<strong>'+p+'</strong></span><span>服务：<strong>'+s+'</strong></span><span>合计：<strong>'+active.length+'</strong></span>';
@@ -855,8 +855,7 @@ function editorRefreshSkuOptions(){
  for(const [type,id] of [["Product","editorProductOptions"],["Service","editorServiceOptions"]])
   $(id).innerHTML=editorCatalog(type).map(x=>'<option value="'+escapeHtml(x.sku)+'"></option>').join("");
 }
-$("editorToggleBtn").addEventListener("click",()=>setEditorMode(!editorActive));
-$("editorBackBtn").addEventListener("click",()=>setEditorMode(false));
+$("editorToggleBtn").addEventListener("click",()=>setEditorMode(true));
 $("editorFile").addEventListener("change",async()=>{
  const file=$("editorFile").files[0];if(!file)return;
  try{
@@ -872,7 +871,7 @@ $("editorFile").addEventListener("change",async()=>{
    if(model===null||model===undefined||String(model).trim()==="")continue;
    const service=isServiceSku(model),type=service?"Service":"Product";
    if(!templates[type])templates[type]=r;
-   items.push({id:editorNextId++,sourceRow:r,type,model:String(model).trim(),pn:String(pn??"").trim(),qty:Math.max(1,Math.floor(cols.qty?num(mergedValue(ws,r,cols.qty))||1:1)),deleted:false});
+   items.push({id:editorNextId++,sourceRow:r,type,model:String(model).trim(),pn:String(pn??"").trim(),qty:Math.max(1,Math.floor(cols.qty?num(mergedValue(ws,r,cols.qty))||1:1)),originalQty:Math.max(1,Math.floor(cols.qty?num(mergedValue(ws,r,cols.qty))||1:1)),deleted:false});
   }
   editorWb=wb;editorBuffer=buffer;editorFileName=file.name;editorHeader=header;editorCols=cols;editorItems=items;editorTemplates=templates;
   $("editorWorkspace").hidden=false;editorRefreshSkuOptions();editorRender();
@@ -899,6 +898,13 @@ $("editorWorkspace").addEventListener("click",event=>{
   editorItems.push({id:editorNextId++,sourceRow:null,type,model:found.sku,pn:found.pn||"",qty,deleted:false,catalog:found});
   $("editor"+type+"Sku").value="";$("editor"+type+"Qty").value="1";editorRender();editorMessage("已添加："+found.sku);
  }catch(error){editorMessage(error.message||String(error),true)}
+});
+$("editorWorkspace").addEventListener("change",event=>{
+ const input=event.target.closest("[data-editor-qty]");if(!input)return;
+ const item=editorItems.find(x=>x.id===Number(input.dataset.editorQty)),qty=Number(input.value);
+ if(!item)return;
+ if(!Number.isSafeInteger(qty)||qty<1){input.value=String(item.qty);editorMessage("数量必须为大于 0 的整数。",true);return}
+ item.qty=qty;editorMessage("已更新 "+item.model+" 的数量，导出时生效。");
 });
 for(const type of ["Product","Service"])$("editor"+type+"Sku").addEventListener("keydown",event=>{
  if(event.key==="Enter"){event.preventDefault();$("editorWorkspace").querySelector('[data-editor-add="'+type+'"]').click()}
@@ -930,6 +936,14 @@ async function editorBuildWorkbook(){
    for(const child of Array.from(cell.children))if(["f","v","is"].includes(child.localName))cell.removeChild(child);
    cell.removeAttribute("t");
   }
+ }
+ for(const item of original.filter(x=>!x.deleted&&x.qty!==x.originalQty)){
+  if(!cols.qty)throw new Error("原 Devis 缺少数量列，无法修改数量。");
+  const row=rowByNum.get(item.sourceRow);if(!row)throw new Error("找不到原始报价行："+item.model);
+  editorSetXmlCell(sheetDoc,row,cols.qty,item.qty);
+  const cells=Array.from(row.children).filter(x=>x.localName==="c");
+  cells.sort((a,b)=>columnNumberFromLetters(colLetterFromRef(a.getAttribute("r")))-columnNumberFromLetters(colLetterFromRef(b.getAttribute("r"))));
+  cells.forEach(cell=>row.appendChild(cell));
  }
  let lastRow=Math.max(editorWb.getWorksheet("Devis").rowCount,...rows.map(r=>Number(r.getAttribute("r"))||0));
  const additions=active.filter(x=>!x.sourceRow);
