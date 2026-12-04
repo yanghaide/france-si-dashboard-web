@@ -506,3 +506,6 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 12px; }
 .date-entry { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; width: 100%; }
 .date-entry input[data-date-entry] { flex: 1 1 128px; min-width: 128px; }
 .date-entry input[data-date-picker] { flex: 0 0 142px; width: 142px; min-width: 142px; }
+
+.bar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+@media (max-width: 660px) { .bar-actions { gap: 4px; flex-wrap: wrap; justify-content: flex-end; } .bar-actions .private { display: none; } }
