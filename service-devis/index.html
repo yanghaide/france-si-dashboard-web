@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>服务 Devis 生成器 · Yealink</title>
 <meta name="description" content="使用当前价格表生成产品、服务或产品加服务 Devis 报价。">
-<link rel="stylesheet" href="./service-devis.css?v=20261204-editor-qty-v6"></head>
+<link rel="stylesheet" href="./service-devis.css?v=20261204-editor-search-v7"></head>
 <body>
 <header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>Service Devis</span></a><div style="display:flex;align-items:center;gap:12px"><a class="back" href="/">返回 SI 看板</a><button id="logout" type="button" style="background:transparent;color:white;border:1px solid #ffffff66;padding:7px 12px;font-size:14px">退出登录</button></div></div></header>
 <p id="accessError" class="status error" hidden style="max-width:900px;margin:30px auto">正在验证访问权限…</p>
@@ -48,8 +48,8 @@
  <div id="editorFileInfo" class="status" role="status" aria-live="polite"></div>
  <div id="editorWorkspace" hidden>
   <div class="editor-summary" id="editorSummary"></div>
-  <div class="editor-group"><div class="editor-group-head"><h3>产品</h3><div class="editor-inline-add"><label class="sr-only" for="editorProductSku">添加产品</label><input id="editorProductSku" list="editorProductOptions" placeholder="搜索产品型号或 PN" autocomplete="off"><datalist id="editorProductOptions"></datalist><label class="sr-only" for="editorProductQty">产品数量</label><input id="editorProductQty" type="number" min="1" step="1" value="1" aria-label="新增产品数量"><button type="button" data-editor-add="Product">＋ 添加产品</button></div></div><div class="tablebox"><table><thead><tr><th>产品型号 / SKU</th><th>PN</th><th>数量</th><th>操作</th></tr></thead><tbody id="editorProductRows"></tbody></table></div></div>
-  <div class="editor-group"><div class="editor-group-head"><h3>服务</h3><div class="editor-inline-add"><label class="sr-only" for="editorServiceSku">添加服务</label><input id="editorServiceSku" list="editorServiceOptions" placeholder="搜索 AMS 或 PrimeCare SKU" autocomplete="off"><datalist id="editorServiceOptions"></datalist><label class="sr-only" for="editorServiceQty">服务数量</label><input id="editorServiceQty" type="number" min="1" step="1" value="1" aria-label="新增服务数量"><button type="button" data-editor-add="Service">＋ 添加服务</button></div></div><div class="tablebox"><table><thead><tr><th>服务型号 / SKU</th><th>PN</th><th>数量</th><th>操作</th></tr></thead><tbody id="editorServiceRows"></tbody></table></div></div>
+  <div class="editor-group"><div class="editor-group-head"><div class="editor-group-search"><h3>产品</h3><input id="editorProductSearch" type="search" placeholder="搜索已添加产品" aria-label="搜索已添加产品型号或 PN" autocomplete="off"></div><div class="editor-inline-add"><label class="sr-only" for="editorProductSku">添加产品</label><input id="editorProductSku" list="editorProductOptions" placeholder="搜索产品型号或 PN" autocomplete="off"><datalist id="editorProductOptions"></datalist><label class="sr-only" for="editorProductQty">产品数量</label><input id="editorProductQty" type="number" min="1" step="1" value="1" aria-label="新增产品数量"><button type="button" data-editor-add="Product">＋ 添加产品</button></div></div><div class="tablebox"><table><thead><tr><th>产品型号 / SKU</th><th>PN</th><th>数量</th><th>操作</th></tr></thead><tbody id="editorProductRows"></tbody></table></div></div>
+  <div class="editor-group"><div class="editor-group-head"><div class="editor-group-search"><h3>服务</h3><input id="editorServiceSearch" type="search" placeholder="搜索已添加服务" aria-label="搜索已添加服务 SKU 或 PN" autocomplete="off"></div><div class="editor-inline-add"><label class="sr-only" for="editorServiceSku">添加服务</label><input id="editorServiceSku" list="editorServiceOptions" placeholder="搜索 AMS 或 PrimeCare SKU" autocomplete="off"><datalist id="editorServiceOptions"></datalist><label class="sr-only" for="editorServiceQty">服务数量</label><input id="editorServiceQty" type="number" min="1" step="1" value="1" aria-label="新增服务数量"><button type="button" data-editor-add="Service">＋ 添加服务</button></div></div><div class="tablebox"><table><thead><tr><th>服务型号 / SKU</th><th>PN</th><th>数量</th><th>操作</th></tr></thead><tbody id="editorServiceRows"></tbody></table></div></div>
   <div class="hint">新增行从当前价格表匹配，沿用原 Devis 对应类型的行格式及公式。</div>
   <div class="actions"><button id="editorExportBtn" class="export" type="button">导出原始 Devis</button></div>
  </div>
@@ -81,4 +81,4 @@
 
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
-<script src="./service-devis.js?v=20261204-editor-qty-v6"></script></body></html>
+<script src="./service-devis.js?v=20261204-editor-search-v7"></script></body></html>
