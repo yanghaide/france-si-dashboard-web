@@ -102,3 +102,5 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 .editor-group-search input,.editor-inline-add input,.editor-row-qty{height:42px;min-height:42px;padding:8px 12px;border:1px solid #c9d9ce;border-radius:9px;background:#fff;color:var(--ink);box-shadow:0 1px 3px #173c2809}
 .editor-inline-add input[type=number],.editor-row-qty{width:90px;min-width:90px;text-align:center}
 .editor-inline-add button{height:42px;min-height:42px;padding:0 14px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center}
+
+.editor-group-head .editor-group-search input,.editor-group-head .editor-inline-add input,.editor-group-head .editor-inline-add button{box-sizing:border-box;height:42px;min-height:42px;line-height:1.2;border-radius:9px}
