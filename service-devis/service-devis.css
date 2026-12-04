@@ -77,8 +77,7 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 .product-option small{color:#5d7c69;font-size:13px;white-space:nowrap}
 @media(max-width:600px){.product-search-wrap{flex-basis:100%;max-width:none}.product-option{align-items:flex-start;flex-direction:column;gap:2px}}
 
-.editor-mode-btn{background:#fff!important;color:#176b43!important;border:1px solid #b6d3c1!important}
-.editor-mode-btn[aria-pressed="true"]{background:#176b43!important;color:#fff!important}
+
 .editor-summary{display:flex;gap:18px;flex-wrap:wrap;margin:16px 0;color:#315b43;font-size:14px}
 .editor-summary strong{color:#145c39}
 .editor-add{margin-top:24px;padding:18px;border:1px solid var(--line);border-radius:12px;background:#f8fcf9}
@@ -104,3 +103,9 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 .editor-inline-add button{height:42px;min-height:42px;padding:0 14px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center}
 
 .editor-group-head .editor-group-search input,.editor-group-head .editor-inline-add input,.editor-group-head .editor-inline-add button{box-sizing:border-box;height:42px;min-height:42px;line-height:1.2;border-radius:9px}
+
+/* Match the dashboard workspace tabs for quote type selection. */
+.quote-buttons{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;width:max-content;max-width:100%;overflow-x:auto;margin-top:9px;padding:4px;border:1px solid var(--line);border-radius:9px;background:#e9edf3}
+.quote-buttons button,.quote-buttons .editor-mode-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:35px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:14px;font-weight:720;white-space:nowrap;box-shadow:none;transform:none}
+.quote-buttons button:hover:not(:disabled){background:#f6f8fb;color:var(--ink);box-shadow:none;transform:none}
+.quote-buttons button[aria-pressed="true"],.quote-buttons .editor-mode-btn[aria-pressed="true"]{background:#fff;color:var(--green);border:0;box-shadow:0 1px 3px #1323371b}
