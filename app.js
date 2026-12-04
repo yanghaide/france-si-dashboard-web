@@ -568,7 +568,7 @@ function consultationCells(row) {
     openLink('consultation', row) + note(row.customer) + note(row.consultedDate) + (row.priority ? '<span class="minor">' + pill('重点', 'focus') + '</span>' : ''),
     (esc(row.si) || unknown('未关联 SI')) + note(row.sales), stage,
     (row.need ? '<p class="consultation-preview"><strong>需求：</strong>' + esc(row.need) + '</p>' : '') +
-      (row.proposal ? '<p class="consultation-preview"><strong>方案：</strong>' + esc(row.proposal) + '</p>' : unknown('方案待补')),
+      (row.proposal ? '<p class="consultation-preview"><strong>方案：</strong>' + esc(row.proposal) + '</p>' : ''),
     (row.followDate ? '<span class="consultation-follow-date' + (row.followDate < kpiToday() && !['已转项目', '暂缓', '不再推进'].includes(row.stage) ? ' overdue' : '') + '">下次跟进 ' + esc(row.followDate) + '</span>' : '') + projectTodoList(row, 'consultation'),
     row.projectId ? convertLink(row) + note(row.convertedAt ? '转化 ' + row.convertedAt : '') : '<span class="missing">尚未转化</span>',
     '<div class="project-row-actions">' + editLink('consultation', row) + (!row.projectId ? convertLink(row) : '') + '</div>',
@@ -1824,7 +1824,7 @@ function renderUpsell(){if(!element('up-list'))return;upRenderGoals();document.q
  }
  element('up-list').innerHTML=html;element('up-count').textContent=['vc','se'].includes(up.kind)?groups.length+' 个项目':rs.length+' 条记录';const archiveToggle=element('up-archive-toggle');if(archiveToggle){const archivedCount=up.kind==='vc'?upGroups(up.rows.filter(r=>r.kind==='vc'&&!r.deleted&&r.archived)).length:0;archiveToggle.hidden=up.kind!=='vc';archiveToggle.textContent=up.scope==='archived'?'返回当前项目':'查看归档（'+archivedCount+'）';archiveToggle.setAttribute('aria-pressed',String(up.scope==='archived'));}
 }
-function upField(key,label,value='',type='text',options){return '<label class="up-field'+(type==='textarea'?' up-wide':'')+'"><span>'+label+'</span>'+(options?'<select name="'+key+'">'+options.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(l)+'</option>';}).join('')+'</select>':type==='textarea'?'<textarea name="'+key+'" rows="3">'+esc(value)+'</textarea>':'<input name="'+key+'" type="'+type+'" value="'+esc(value??'')+'"'+(type==='number'?' step="any"':'')+'>')+'</label>';}
+function upField(key,label,value='',type='text',options){return '<label class="up-field'+(type==='textarea'?' up-wide':'')+'"><span>'+label+'</span>'+(options?'<select name="'+key+'">'+options.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(l)+'</option>';}).join('')+'</select>':type==='textarea'?'<textarea name="'+key+'" rows="3">'+esc(value)+'</textarea>':type==='date'?input(key,value,'date'):'<input name="'+key+'" type="'+type+'" value="'+esc(value??'')+'"'+(type==='number'?' step="any"':'')+'>')+'</label>';}
 function upEdit(row,defaults={}){
  up.following=false;
  const r=row?structuredClone(row):{kind:up.kind,stage:up.kind==='vc'?upStages.vc[3]:upStages[up.kind][0],owner:'Yanghai',history:[],...defaults};
@@ -1866,6 +1866,11 @@ function labelled(label, control, wide = false) {
 }
 
 function input(key, value, type = 'text', attributes = '') {
+  if (type === 'date') {
+    const current = /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : '';
+    return '<span class="date-entry"><input type="text" name="' + key + '" data-date-entry inputmode="numeric" maxlength="10" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="YYYY-MM-DD" value="' + esc(value) + '" ' + attributes +
+      '><input type="date" data-date-picker value="' + esc(current) + '" aria-label="从日历选择日期"></span>';
+  }
   const maxlength = ['text', 'url'].includes(type) ? ' maxlength="8000"' : '';
   return '<input type="' + type + '" name="' + key + '" value="' + esc(value) + '"' + maxlength + ' ' + attributes + '>';
 }
@@ -2130,6 +2135,26 @@ async function confirmDelete() {
   }
 }
 
+document.addEventListener('input', event => {
+  const field = event.target;
+  if (!field.matches?.('[data-date-entry]')) return;
+  if (!event.isComposing && !event.inputType?.startsWith('delete') && field.selectionStart === field.value.length) {
+    if (/^\d{4}$/.test(field.value) || /^\d{4}-\d{2}$/.test(field.value)) field.value += '-';
+    else if (/^\d{8}$/.test(field.value)) field.value = field.value.slice(0, 4) + '-' + field.value.slice(4, 6) + '-' + field.value.slice(6);
+  }
+  const date = field.value;
+  const valid = !date || (/^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) &&
+    new Date(date).toISOString().slice(0, 10) === date);
+  field.setCustomValidity(valid ? '' : '请输入有效日期（YYYY-MM-DD）');
+  field.parentElement.querySelector('[data-date-picker]').value = valid && date ? date : '';
+});
+document.addEventListener('change', event => {
+  const picker = event.target;
+  if (!picker.matches?.('[data-date-picker]')) return;
+  const field = picker.parentElement.querySelector('[data-date-entry]');
+  field.value = picker.value;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+});
 form.addEventListener('submit', saveEditor);
 form.addEventListener('click', handleRepeat);
 form.addEventListener('input', () => { editing.dirty = true; });
