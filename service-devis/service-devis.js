@@ -251,7 +251,7 @@ function renderProducts(){
  $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td><td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td><td><button data-product-remove="${i}" type="button">删除</button></td></tr>`).join("");
  $("exportBtn").disabled=mode==="product"?!selectedProducts.length:mode==="both"?!selectedProducts.length&&!matches.length:!matches.length;
 }
-document.querySelectorAll("[data-quote-mode]").forEach(button=>button.addEventListener("click",()=>{$("quoteMode").value=button.dataset.quoteMode;renderProducts();if(button.dataset.quoteMode!=="service")$("productSearch").focus()}));
+document.querySelectorAll("[data-quote-mode]").forEach(button=>button.addEventListener("click",()=>{if(editorActive)setEditorMode(false);$("quoteMode").value=button.dataset.quoteMode;renderProducts();if(button.dataset.quoteMode!=="service")$("productSearch").focus()}));
 $("quoteMode").addEventListener("change",renderProducts);
 function resetCombinedMatches(){if($("quoteMode").value==="both"&&matches.length){matches=[];$("resultBody").innerHTML="";$("countTag").textContent="0 项";status("产品已更新，请重新匹配服务。")}}
 let activeProductIndex=0;
@@ -833,14 +833,8 @@ function setEditorMode(active){
  $("editorToggleBtn").setAttribute("aria-expanded",String(active));
  $("editorToggleBtn").textContent=active?"关闭已有 Devis 编辑":"编辑已有 Devis";
  for(const id of ["devisUploadArea","productSection","serviceTypeField","defaultTermField","termHint","primecareByodHint","scanBtn","resetBtn","status","resultPanel"]){const node=$(id);if(node)node.hidden=active;}
- if(active){
-  $("optionsSubtitle").textContent="上传原始 Devis，识别后调整产品和服务清单。";
-  editorMessage("已进入编辑模式，请在下方选择原始 Devis Excel。");
-  requestAnimationFrame(()=>$("editorPanel").scrollIntoView({behavior:"smooth",block:"start"}));
- } else {
-  $("optionsSubtitle").textContent="先选择报价类型，再添加产品或上传客户 Devis";
-  requestAnimationFrame(()=>$("editorToggleBtn").scrollIntoView({behavior:"smooth",block:"center"}));
- }
+ if(active){$("optionsSubtitle").textContent="上传原始 Devis，识别后调整产品和服务清单。";$("editorFile").focus();}
+ else $("optionsSubtitle").textContent="先选择报价类型，再添加产品或上传客户 Devis";
 }
 function editorReadColumns(wb,header){
  const prevWb=devisWb,prevHeader=devisHeaderRow;
