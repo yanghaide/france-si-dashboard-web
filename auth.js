@@ -120,9 +120,11 @@ export async function ready() {
     passwordError.textContent = '';
     try {
       const username = document.getElementById('login-username').value.trim().toLowerCase();
-      if (username !== 'yealink') throw Error('账号或密码错误。');
+      const loginEmail = username === 'yealink'
+        ? 'yealink@users.yanghai-si.invalid' : username;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginEmail)) throw Error('请输入账号或完整邮箱。');
       const fresh = await authCall('token?grant_type=password', {
-        email: 'yealink@users.yanghai-si.invalid',
+        email: loginEmail,
         password: document.getElementById('login-password').value,
       });
       fresh.expires_at = Date.now() / 1000 + fresh.expires_in;
@@ -130,7 +132,7 @@ export async function ready() {
       await enter(fresh);
       finishLogin();
     } catch (error) {
-      passwordError.textContent = error.message === '该账号未获授权。' ? error.message : '账号或密码错误，或登录暂时不可用，请重试。';
+      passwordError.textContent = ['该账号未获授权。', '请输入账号或完整邮箱。'].includes(error.message) ? error.message : '账号或密码错误，或登录暂时不可用，请重试。';
       showLogin();
     } finally { button.disabled = false; }
   });
