@@ -113,72 +113,49 @@ export async function ready() {
     showDashboard();
   };
 
-  passwordForm.addEventListener('submit', async event => {
-    event.preventDefault();
-    const button = document.getElementById('password-login');
-    button.disabled = true;
-    passwordError.textContent = '';
-    try {
-      const username = document.getElementById('login-username').value.trim().toLowerCase();
-      const loginEmail = username === 'yealink'
-        ? 'yealink@users.yanghai-si.invalid' : username;
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginEmail)) throw Error('请输入账号或完整邮箱。');
-      const password = document.getElementById('login-password').value;
-      if (!password) {
-        if (username === 'yealink') throw Error('请输入密码。');
-        email.value = loginEmail;
-        document.querySelector('.email-login').open = true;
-        emailForm.hidden = true;
-        setForm.hidden = false;
-        document.getElementById('new-password').focus();
-        return;
-      }
-      const fresh = await authCall('token?grant_type=password', {
-        email: loginEmail, password,
-      });
-      fresh.expires_at = Date.now() / 1000 + fresh.expires_in;
-      storeSession(fresh);
-      await enter(fresh);
-      finishLogin();
-    } catch (error) {
-      passwordError.textContent = ['该账号未获授权。', '请输入账号或完整邮箱。', '请输入密码。'].includes(error.message) ? error.message : '账号或密码错误，或登录暂时不可用，请重试。';
-      showLogin();
-    } finally { button.disabled = false; }
-  });
-
   const setForm = document.getElementById('set-password-form');
-  const emailPassword = document.getElementById('email-password');
-  const loginWithEmailPassword = async password => {
-    const fresh = await authCall('token?grant_type=password', {
-      email: email.value.trim().toLowerCase(), password,
-    });
+  const emailLogin = document.querySelector('.email-login');
+  let setupEmail = '';
+  const openPasswordSetup = address => {
+    setupEmail = address;
+    document.getElementById('set-password-email').textContent = address;
+    passwordForm.hidden = true;
+    emailLogin.hidden = true;
+    setForm.hidden = false;
+    document.getElementById('set-password-error').textContent = '';
+    document.getElementById('new-password').focus();
+  };
+  const loginWithPassword = async (address, password) => {
+    const fresh = await authCall('token?grant_type=password', { email: address, password });
     fresh.expires_at = Date.now() / 1000 + fresh.expires_in;
     storeSession(fresh);
     await enter(fresh);
     finishLogin();
   };
-  emailForm.addEventListener('submit', async event => {
+  passwordForm.addEventListener('submit', async event => {
     event.preventDefault();
-    emailError.textContent = '';
-    if (!email.reportValidity()) return;
-    if (!emailPassword.value) {
-      emailForm.hidden = true;
-      setForm.hidden = false;
-      document.getElementById('new-password').focus();
+    passwordError.textContent = '';
+    const address = document.getElementById('login-username').value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+      passwordError.textContent = '请输入完整的授权邮箱。';
       return;
     }
-    const button = document.getElementById('email-password-login');
+    const password = document.getElementById('login-password').value;
+    if (!password) { openPasswordSetup(address); return; }
+    const button = document.getElementById('password-login');
     button.disabled = true;
-    try { await loginWithEmailPassword(emailPassword.value); }
+    try { await loginWithPassword(address, password); }
     catch (error) {
-      emailError.textContent = error.message === '该账号未获授权。'
-        ? error.message : '邮箱或密码错误，请重试。首次登录可将密码留空。';
+      passwordError.textContent = error.message === '该账号未获授权。'
+        ? error.message : '邮箱或密码错误，或登录暂时不可用，请重试。';
       showLogin();
     } finally { button.disabled = false; }
   });
   document.getElementById('back-login').addEventListener('click', () => {
     setForm.hidden = true;
-    emailForm.hidden = false;
+    passwordForm.hidden = false;
+    emailLogin.hidden = false;
+    document.getElementById('login-username').focus();
   });
   setForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -195,15 +172,16 @@ export async function ready() {
       const response = await fetch(config.url + '/functions/v1/access-admin/claim', {
         method: 'POST',
         headers: { apikey: config.key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.value.trim().toLowerCase(), password: next }),
+        body: JSON.stringify({ email: setupEmail, password: next }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw Error(data.error || '设置密码失败。');
-      await loginWithEmailPassword(next);
+      await loginWithPassword(setupEmail, next);
     } catch (error) { message.textContent = error.message; }
     finally { button.disabled = false; }
   });
-  document.getElementById('send-link').addEventListener('click', async () => {
+  emailForm.addEventListener('submit', async event => {
+    event.preventDefault();
     emailError.textContent = '';
     if (!email.reportValidity()) return;
     const button = document.getElementById('send-link');
@@ -213,7 +191,7 @@ export async function ready() {
         email: email.value.trim(), create_user: true,
       });
       document.getElementById('login-hint').textContent =
-        '登录链接已发送，请查看邮箱和垃圾邮件，并在这台电脑上打开邮件中的链接。';
+        '登录链接已发送，请在这台电脑上打开邮件中的链接。';
     } catch (error) { emailError.textContent = error.message; }
     finally { button.disabled = false; }
   });
