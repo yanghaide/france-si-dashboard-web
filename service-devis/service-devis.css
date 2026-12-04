@@ -76,3 +76,16 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 .product-option:hover,.product-option.active{background:#e9f5ec;color:#145c39}
 .product-option small{color:#5d7c69;font-size:13px;white-space:nowrap}
 @media(max-width:600px){.product-search-wrap{flex-basis:100%;max-width:none}.product-option{align-items:flex-start;flex-direction:column;gap:2px}}
+
+.editor-mode-btn{background:#fff!important;color:#176b43!important;border:1px solid #b6d3c1!important}
+.editor-mode-btn[aria-expanded="true"]{background:#176b43!important;color:#fff!important}
+.editor-summary{display:flex;gap:18px;flex-wrap:wrap;margin:16px 0;color:#315b43;font-size:14px}
+.editor-summary strong{color:#145c39}
+.editor-add{margin-top:24px;padding:18px;border:1px solid var(--line);border-radius:12px;background:#f8fcf9}
+.editor-add h3{margin:0 0 14px;font-size:17px}
+.editor-add-grid{display:grid;grid-template-columns:minmax(130px,.6fr) minmax(220px,1.5fr) minmax(100px,.5fr);gap:14px}
+.editor-add .actions{align-items:center}
+.editor-delete{background:#fff0ef;color:#9d3028;padding:7px 12px;border:1px solid #f2d3d0}
+.editor-delete:hover:not(:disabled){background:#ffe2df}
+#editorRows td{vertical-align:middle}
+@media(max-width:700px){.editor-add-grid{grid-template-columns:1fr}.editor-add .export{margin-left:0}}
