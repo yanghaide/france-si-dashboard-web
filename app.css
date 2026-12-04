@@ -501,3 +501,8 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 12px; }
 .si-categories{display:flex;gap:8px;flex-wrap:wrap;padding:0 24px 14px}.si-categories button{min-height:42px;padding:8px 16px;border:1px solid #cbd7e5;border-radius:9px;background:#fff;color:#29415c;font:inherit;font-weight:600;cursor:pointer}.si-categories button[aria-pressed="true"]{background:#153b6b;color:white;border-color:#153b6b}.si-categories button:focus-visible{outline:3px solid #6ba091;outline-offset:2px}.si-categories span{font-weight:500}
 
 .si-potential-groups{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 24px 16px;padding:12px 14px;border-radius:10px;background:#eef3f9;color:#29415c}.si-potential-groups[hidden]{display:none}.si-potential-groups>span{font-weight:600;margin-right:5px}.si-potential-groups button{min-height:38px;padding:7px 12px;border:1px solid #cbd7e5;border-radius:8px;background:#fff;color:#29415c;font:inherit;cursor:pointer}.si-potential-groups button[aria-pressed="true"]{background:#175c51;border-color:#175c51;color:#fff}.si-potential-groups button:focus-visible{outline:3px solid #6ba091;outline-offset:2px}
+
+/* Typed dates advance from year to month; the native picker remains available. */
+.date-entry { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; width: 100%; }
+.date-entry input[data-date-entry] { flex: 1 1 128px; min-width: 128px; }
+.date-entry input[data-date-picker] { flex: 0 0 142px; width: 142px; min-width: 142px; }
