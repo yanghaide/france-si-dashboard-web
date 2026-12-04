@@ -956,6 +956,11 @@ async function editorBuildWorkbook(){
    if(cols.discountPublic)editorSetXmlCell(sheetDoc,row,cols.discountPublic,"","inlineStr");
    if(cols.discountSmrp&&cols.smrp&&cols.resellerPrice)editorSetXmlFormula(sheetDoc,row,cols.discountSmrp,"("+colLetter(cols.smrp)+targetNum+"-"+colLetter(cols.resellerPrice)+targetNum+")/"+colLetter(cols.smrp)+targetNum);
   }else{
+    if(cols.landed){
+    const factor=Number(p.landedFactor)>0?Number(p.landedFactor):1.02;
+    const landedBase=cols.specialFob?colLetter(cols.specialFob):colLetter(cols.fob);
+    if(landedBase)editorSetXmlFormula(sheetDoc,row,cols.landed,landedBase+targetNum+"*"+factor+"/$J$1");
+   }
    if(cols.margin&&typeof p.smrpMargin==="number")editorSetXmlFormula(sheetDoc,row,cols.margin,String(p.smrpMargin)+"+5%-$F$2");
   }
   const cells=Array.from(row.children).filter(x=>x.localName==="c");
@@ -969,7 +974,6 @@ async function editorBuildWorkbook(){
 $("editorExportBtn").addEventListener("click",async()=>{
  try{
   if(!editorWb||!editorBuffer)throw new Error("请先上传客户原始 Devis。");
-  if(!editorItems.some(x=>!x.deleted))throw new Error("Devis 中没有保留的产品或服务行。");
   $("editorExportBtn").disabled=true;editorMessage("正在保留原工作簿结构并导出…");
   const blob=await editorBuildWorkbook(),url=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=url;a.download=editorFileName;document.body.appendChild(a);a.click();a.remove();
