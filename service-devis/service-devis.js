@@ -844,17 +844,19 @@ function editorReadColumns(wb,header){
 function editorCatalog(type){return priceRows.filter(x=>type==="Product"?x.kind==="Product":x.kind==="AMS"||x.kind==="PrimeCare")}
 function editorRender(){
  const active=editorItems.filter(x=>!x.deleted);
- $("editorRows").innerHTML=active.map(item=>'<tr><td>'+(item.type==="Product"?"产品":"服务")+'</td><td>'+escapeHtml(item.model)+'</td><td>'+escapeHtml(item.pn||"")+'</td><td>'+Number(item.qty||1)+'</td><td><button type="button" class="editor-delete" data-editor-delete="'+item.id+'">删除</button></td></tr>').join("")||'<tr><td colspan="5">当前没有产品或服务行。</td></tr>';
+ for(const [type,id,label] of [["Product","editorProductRows","产品"],["Service","editorServiceRows","服务"]]){
+  const items=active.filter(x=>x.type===type);
+  $(id).innerHTML=items.map(item=>'<tr><td>'+escapeHtml(item.model)+'</td><td>'+escapeHtml(item.pn||"")+'</td><td>'+Number(item.qty||1)+'</td><td><button type="button" class="editor-delete" data-editor-delete="'+item.id+'">删除</button></td></tr>').join("")||'<tr><td colspan="4">暂无'+label+'行。</td></tr>';
+ }
  const p=active.filter(x=>x.type==="Product").length,s=active.length-p;
  $("editorSummary").innerHTML='<span>文件：<strong>'+escapeHtml(editorFileName)+'</strong></span><span>产品：<strong>'+p+'</strong></span><span>服务：<strong>'+s+'</strong></span><span>合计：<strong>'+active.length+'</strong></span>';
 }
 function editorRefreshSkuOptions(){
- const type=$("editorAddType").value;
- $("editorSkuOptions").innerHTML=editorCatalog(type).map(x=>'<option value="'+escapeHtml(x.sku)+'"></option>').join("");
+ for(const [type,id] of [["Product","editorProductOptions"],["Service","editorServiceOptions"]])
+  $(id).innerHTML=editorCatalog(type).map(x=>'<option value="'+escapeHtml(x.sku)+'"></option>').join("");
 }
 $("editorToggleBtn").addEventListener("click",()=>setEditorMode(!editorActive));
 $("editorBackBtn").addEventListener("click",()=>setEditorMode(false));
-$("editorAddType").addEventListener("change",editorRefreshSkuOptions);
 $("editorFile").addEventListener("change",async()=>{
  const file=$("editorFile").files[0];if(!file)return;
  try{
@@ -877,22 +879,29 @@ $("editorFile").addEventListener("change",async()=>{
   editorMessage("识别完成。可以删除现有行或从当前价格表增加新产品、服务。");
  }catch(error){editorWb=null;editorBuffer=null;$("editorWorkspace").hidden=true;editorMessage(error.message||String(error),true)}
 });
-$("editorRows").addEventListener("click",event=>{
- const button=event.target.closest("[data-editor-delete]");if(!button)return;
- const item=editorItems.find(x=>x.id===Number(button.dataset.editorDelete));if(item)item.deleted=true;
- editorRender();editorMessage("已标记删除；导出前仍可继续调整。");
-});
-$("editorAddBtn").addEventListener("click",()=>{
+$("editorWorkspace").addEventListener("click",event=>{
+ const remove=event.target.closest("[data-editor-delete]");
+ if(remove){
+  const item=editorItems.find(x=>x.id===Number(remove.dataset.editorDelete));
+  if(item)item.deleted=true;
+  editorRender();editorMessage("已标记删除；导出前仍可继续调整。");return;
+ }
+ const add=event.target.closest("[data-editor-add]");if(!add)return;
  try{
   if(!editorWb||!editorBuffer)throw new Error("请先上传客户原始 Devis。");
-  const type=$("editorAddType").value,sku=$("editorAddSku").value.trim(),qty=Math.floor(Number($("editorAddQty").value));
-  if(!sku)throw new Error("请输入产品型号或服务 SKU。");
-  if(!Number.isFinite(qty)||qty<1)throw new Error("数量必须为大于 0 的整数。");
-  const catalog=editorCatalog(type),found=catalog.find(x=>x.sku.toLowerCase()===sku.toLowerCase())||catalog.find(x=>x.sku.toLowerCase().includes(sku.toLowerCase()));
+  const type=add.dataset.editorAdd,sku=$("editor"+type+"Sku").value.trim(),qty=Number($("editor"+type+"Qty").value);
+  if(!sku)throw new Error("请输入"+(type==="Product"?"产品型号":"服务 SKU")+"。");
+  if(!Number.isSafeInteger(qty)||qty<1)throw new Error("数量必须为大于 0 的整数。");
+  const catalog=editorCatalog(type),needle=sku.toLowerCase();
+  const found=catalog.find(x=>x.sku.toLowerCase()===needle||String(x.pn||"").toLowerCase()===needle)
+   ||catalog.find(x=>x.sku.toLowerCase().includes(needle)||String(x.pn||"").toLowerCase().includes(needle));
   if(!found)throw new Error("当前价格表中没有找到该 SKU，请核对名称或先更新价格表。");
   editorItems.push({id:editorNextId++,sourceRow:null,type,model:found.sku,pn:found.pn||"",qty,deleted:false,catalog:found});
-  $("editorAddSku").value="";$("editorAddQty").value="1";editorRender();editorMessage("已添加："+found.sku);
+  $("editor"+type+"Sku").value="";$("editor"+type+"Qty").value="1";editorRender();editorMessage("已添加："+found.sku);
  }catch(error){editorMessage(error.message||String(error),true)}
+});
+for(const type of ["Product","Service"])$("editor"+type+"Sku").addEventListener("keydown",event=>{
+ if(event.key==="Enter"){event.preventDefault();$("editorWorkspace").querySelector('[data-editor-add="'+type+'"]').click()}
 });
 function editorSetXmlCell(doc,row,column,value,type="number"){
  if(!column)return;
