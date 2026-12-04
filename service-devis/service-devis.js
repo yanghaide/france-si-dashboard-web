@@ -833,8 +833,14 @@ function setEditorMode(active){
  $("editorToggleBtn").setAttribute("aria-expanded",String(active));
  $("editorToggleBtn").textContent=active?"关闭已有 Devis 编辑":"编辑已有 Devis";
  for(const id of ["devisUploadArea","productSection","serviceTypeField","defaultTermField","termHint","primecareByodHint","scanBtn","resetBtn","status","resultPanel"]){const node=$(id);if(node)node.hidden=active;}
- if(active){$("optionsSubtitle").textContent="上传原始 Devis，识别后调整产品和服务清单。";$("editorFile").focus();}
- else $("optionsSubtitle").textContent="先选择报价类型，再添加产品或上传客户 Devis";
+ if(active){
+  $("optionsSubtitle").textContent="上传原始 Devis，识别后调整产品和服务清单。";
+  editorMessage("已进入编辑模式，请在下方选择原始 Devis Excel。");
+  requestAnimationFrame(()=>$("editorPanel").scrollIntoView({behavior:"smooth",block:"start"}));
+ } else {
+  $("optionsSubtitle").textContent="先选择报价类型，再添加产品或上传客户 Devis";
+  requestAnimationFrame(()=>$("editorToggleBtn").scrollIntoView({behavior:"smooth",block:"center"}));
+ }
 }
 function editorReadColumns(wb,header){
  const prevWb=devisWb,prevHeader=devisHeaderRow;
