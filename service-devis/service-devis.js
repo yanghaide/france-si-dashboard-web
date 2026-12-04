@@ -845,12 +845,14 @@ function editorCatalog(type){return priceRows.filter(x=>type==="Product"?x.kind=
 function editorRender(){
  const active=editorItems.filter(x=>!x.deleted);
  for(const [type,id,label] of [["Product","editorProductRows","产品"],["Service","editorServiceRows","服务"]]){
-  const items=active.filter(x=>x.type===type);
-  $(id).innerHTML=items.map(item=>'<tr><td>'+escapeHtml(item.model)+'</td><td>'+escapeHtml(item.pn||"")+'</td><td><input class="editor-row-qty" data-editor-qty="'+item.id+'" aria-label="'+label+' '+escapeHtml(item.model)+' 数量" type="number" min="1" step="1" value="'+item.qty+'"></td><td><button type="button" class="editor-delete" data-editor-delete="'+item.id+'">删除</button></td></tr>').join("")||'<tr><td colspan="4">暂无'+label+'行。</td></tr>';
+  const query=$("editor"+type+"Search").value.trim().toLowerCase();
+  const items=active.filter(x=>x.type===type&&(!query||(x.model+" "+(x.pn||"")).toLowerCase().includes(query)));
+  $(id).innerHTML=items.map(item=>'<tr><td>'+escapeHtml(item.model)+'</td><td>'+escapeHtml(item.pn||"")+'</td><td><input class="editor-row-qty" data-editor-qty="'+item.id+'" aria-label="'+label+' '+escapeHtml(item.model)+' 数量" type="number" min="1" step="1" value="'+item.qty+'"></td><td><button type="button" class="editor-delete" data-editor-delete="'+item.id+'">删除</button></td></tr>').join("")||'<tr><td colspan="4">'+(query?'没有匹配的'+label:'暂无'+label+'行。')+'</td></tr>';
  }
  const p=active.filter(x=>x.type==="Product").length,s=active.length-p;
  $("editorSummary").innerHTML='<span>文件：<strong>'+escapeHtml(editorFileName)+'</strong></span><span>产品：<strong>'+p+'</strong></span><span>服务：<strong>'+s+'</strong></span><span>合计：<strong>'+active.length+'</strong></span>';
 }
+for(const type of ["Product","Service"])$("editor"+type+"Search").addEventListener("input",editorRender);
 function editorRefreshSkuOptions(){
  for(const [type,id] of [["Product","editorProductOptions"],["Service","editorServiceOptions"]])
   $(id).innerHTML=editorCatalog(type).map(x=>'<option value="'+escapeHtml(x.sku)+'"></option>').join("");
