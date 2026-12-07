@@ -767,9 +767,9 @@ async function buildNewQuoteWorkbook(){
  const {client,project,extra}=quoteRates();
  if(extra>=1)throw new Error("Autre remise SMRP 需小于 100%。");
  sheet.getCell("F1").value=$("clientLevel").value;
- sheet.getCell("F2").value={formula:formulaOf(sheet.getCell("F2")),result:client};
+ sheet.getCell("F2").value={formula:formulaOf(sheet.getCell("F2")).replace(/^=/,""),result:client};
  sheet.getCell("F3").value=$("roomCount").value===""?null:Math.max(0,Math.floor(Number($("roomCount").value)||0));
- sheet.getCell("F4").value={formula:formulaOf(sheet.getCell("F4")),result:project};
+ sheet.getCell("F4").value={formula:formulaOf(sheet.getCell("F4")).replace(/^=/,""),result:project};
  sheet.getCell("F6").value=$("extraDiscount").value===""?null:extra;
  const template=sheet.getRow(12);
  const formulaByColumn={};
