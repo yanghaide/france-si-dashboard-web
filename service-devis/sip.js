@@ -107,13 +107,13 @@ function renderEdit(){
 async function exportEdit(){
  if(!state.original)throw new Error("请先上传已有 Devis");
  await script("exceljs");const w=new ExcelJS.Workbook();await w.xlsx.load(state.original);const ws=w.getWorksheet("cotation");if(!ws)throw new Error("找不到 cotation");
- const {header}=parseExisting(ws),oldRows=[];for(let r=header+1;r<=ws.rowCount;r++)if(String(value(ws.getRow(r).getCell(1))||"").trim())oldRows.push(r);
- const sample=ws.getRow(oldRows[0]||header+1),styles=[];for(let c=1;c<=12;c++)styles[c]=JSON.parse(JSON.stringify(sample.getCell(c).style||{}));
- for(const r of oldRows)for(let c=1;c<=12;c++)ws.getRow(r).getCell(c).value=null;
- let dest=header+1;const occupied=new Set(oldRows),exchange=number(value(ws.getCell("G1")))||1.14;
- for(const p of state.editProducts.concat(state.editServices)){
-  while(dest<=ws.rowCount&&!occupied.has(dest)&&Array.from({length:12},(_,c)=>value(ws.getRow(dest).getCell(c+1))).some(v=>v!==null&&v!==undefined&&v!==""))dest++;
-  const row=ws.getRow(dest++);if(p.snapshot){for(let c=1;c<=12;c++)row.getCell(c).value=p.snapshot[c];row.getCell(1).value=p.sku;row.getCell(2).value=p.pn;row.getCell(3).value=p.qty;if(!/^AMS-/i.test(p.sku)){row.getCell(7).value=p.support;row.getCell(10).value=p.margin}}
+ const parsed=parseExisting(ws),kept=state.editProducts.concat(state.editServices),keptRows=new Set(kept.filter(p=>p.sourceRow).map(p=>p.sourceRow));
+ for(const p of parsed.products.concat(parsed.services))if(!keptRows.has(p.sourceRow)){const row=ws.getRow(p.sourceRow);for(let c=1;c<=12;c++)row.getCell(c).value=null}
+ const sample=ws.getRow(parsed.products[0]?.sourceRow||parsed.services[0]?.sourceRow||parsed.header+1),styles=[];for(let c=1;c<=12;c++)styles[c]=JSON.parse(JSON.stringify(sample.getCell(c).style||{}));
+ const exchange=number(value(ws.getCell("G1")))||1.14;let dest=ws.rowCount+1;
+ for(const p of kept){
+  const row=ws.getRow(p.sourceRow||dest++);
+  if(p.sourceRow){row.getCell(1).value=p.sku;row.getCell(2).value=p.pn;row.getCell(3).value=p.qty;if(!/^AMS-/i.test(p.sku)){row.getCell(7).value=p.support;row.getCell(10).value=p.margin}}
   else{for(let c=1;c<=12;c++)row.getCell(c).style=JSON.parse(JSON.stringify(styles[c]));if(/^AMS-/i.test(p.sku))fillService(row,p,p.qty,exchange);else fillProduct(row,p,exchange)}
  }
  w.calcProperties.fullCalcOnLoad=true;download(await w.xlsx.writeBuffer(),state.originalName.replace(/\.xlsx$/i,"")+"_new.xlsx")
