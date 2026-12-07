@@ -122,3 +122,10 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 /* Keep product names legible when hovering a search result. */
 .product-options .product-option:hover:not(:disabled),.product-options .product-option.active{background:#e9f5ec;color:#145c39;box-shadow:none;transform:none}
 .product-options .product-option:hover:not(:disabled) small,.product-options .product-option.active small{color:#4f7460}
+
+.quote-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:0}
+.quote-settings .field input,.quote-settings .field select{width:100%;box-sizing:border-box;min-height:42px;border:1px solid #c9d9ce;border-radius:9px;background:#fff;padding:8px 12px;color:var(--ink)}
+#productSection .tablebox,#serviceSection .tablebox{max-width:100%;overflow:auto}
+#productSection th,#serviceSection th{white-space:nowrap}
+#productSection td,#serviceSection td{white-space:nowrap}
+@media(max-width:760px){.quote-settings{grid-template-columns:1fr}}
