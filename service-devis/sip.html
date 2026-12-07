@@ -3,11 +3,11 @@
 <title>SIP Phone 报价 · Yealink</title><link rel="stylesheet" href="./service-devis.css?v=20261207-sip-v1"><link rel="stylesheet" href="./sip.css?v=20261207-sip-v4"></head>
 <body><header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>SIP Phone Devis</span></a><div style="display:flex;gap:12px;align-items:center"><a class="back" href="/">返回 SI 看板</a><button id="sipLogout" type="button">退出登录</button></div></div></header>
 <p id="sipAccessError" class="status error" hidden style="max-width:900px;margin:30px auto"></p>
-<main class="wrap" hidden>
+<main class="wrap" hidden><nav class="sip-switch" aria-label="报价产品线"><a href="./">MS</a><a class="active" aria-current="page" href="./sip.html">SIP Phone</a></nav>
 <section class="hero"><span class="eyebrow">Yealink France · SIP quoting</span><h1>SIP Phone 报价</h1><p>产品和 AMS 服务按型号及年限匹配。系统生成的价格和公式需要导出前核对。</p></section>
-<section class="panel"><div class="panel-head"><span class="panel-num">价格</span><div><h2>MS 价格表</h2><p>当前文件：<strong id="sipMsPriceName">正在读取…</strong></p></div></div></section>
+
 <section class="panel" id="sipPricingPanel"><div class="panel-head"><span class="panel-num">SIP</span><div><h2>SIP 价格表</h2><p>当前文件：<strong id="sipPriceName">正在读取…</strong></p></div></div><div class="field"><label for="sipPriceFile">上传 SIP 价格表 Excel（产品与 AMS 工作表）</label><input id="sipPriceFile" type="file" accept=".xlsx,.xlsm"><div class="hint">工作表名称：SIP Phone Pricing Book 2026 Q2、AMS。</div></div><div class="actions"><button id="sipUploadBtn" type="button">上传 SIP 价格表</button><button id="sipDeleteBtn" class="secondary" type="button">删除 SIP 价格表</button></div><div id="sipPriceStatus" class="status" role="status"></div></section>
-<nav class="sip-switch" aria-label="报价产品线"><a href="./">MS</a><a class="active" aria-current="page" href="./sip.html">SIP Phone</a></nav>
+
 <section class="panel"><div class="panel-head"><span class="panel-num">01</span><div><h2>设置 SIP 报价</h2><p>选择产品和 AMS 年限；产品与服务分别显示。</p></div></div>
 <div class="quote-buttons" role="group"><button type="button" data-sip-mode="quote" aria-pressed="true">产品＋服务</button><button type="button" data-sip-mode="edit" aria-pressed="false">编辑已有 Devis</button></div>
 <div class="sip-global"><h3>报价信息与统一参数</h3><p class="hint">项目编号、日期和汇率用于导出表头；Itancia Margin 应用于已添加的产品行，也可逐行修改。</p><div class="sip-global-grid"><div class="field"><label for="sipProject">Project Number</label><input id="sipProject" type="text" placeholder="项目编号"></div><div class="field"><label for="sipFrom">From</label><input id="sipFrom" type="date"></div><div class="field"><label for="sipTo">To</label><input id="sipTo" type="date"></div><div class="field"><label for="sipExchange">Exchange rate</label><input id="sipExchange" type="number" min="0.001" step="0.01" value="1.14"></div><div class="field"><label for="sipGlobalMargin">Itancia Margin %（全表）</label><input id="sipGlobalMargin" type="number" min="0" max="99" step="0.1" value="20"></div></div></div>
