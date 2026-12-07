@@ -246,6 +246,7 @@ function skuOptions(m){return m.candidates.map((x,i)=>`<option value="${i}" ${x.
 function quoteRates(){const level=$("clientLevel").value;const client={Strategy:.05,Gold:.04,Silver:.03,Certified:.02,SMRP:0}[level]||0;const rooms=$("roomCount").value===""?null:Math.max(0,Math.floor(Number($("roomCount").value)||0));const project=rooms===null?0:rooms>=50?.08:rooms>=20?.06:rooms>=10?.03:0;const extra=$("extraDiscount").value===""?0:Math.max(0,Number($("extraDiscount").value)||0)/100;return {client,project,extra}}
 const percent=v=>Number.isFinite(v)?(v*100).toFixed(1).replace(/\.0$/,"")+"%":"";
 function quoteCells(item,service=false){const fob=Number(item.fob)||0,smrp=Number(item.smrp)||0,publicPrice=Number(item.msrp)||0,{client,project,extra}=quoteRates();const support=service?0:(project+extra)*smrp*1.14,special=fob-support;const landed=service?special/1.14:special*(Number(item.landedFactor)>0?Number(item.landedFactor):1.02)/1.14;const discount=service?0:client+project+extra,reseller=service?smrp:smrp*(1-discount);return [money(support),percent(fob?support/fob:0),money(special),money(landed),percent(service?(reseller?(reseller-landed)/reseller:0):(Number(item.smrpMargin)||0)+.05-client),service?"":percent(publicPrice?(publicPrice-reseller)/publicPrice:0),percent(discount),money(reseller)]}
+function quoteDisplayCells(item,service=false){const values=quoteCells(item,service);return [values[6],values[7],...values.slice(0,6)]}
 function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
@@ -256,7 +257,7 @@ function renderProducts(){
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
  $("resultHint").textContent=mode==="service"?"服务报价会在客户 Devis 后空两行追加；Prix revendeur＝SMRP，导出保留原有工作表与公式。":"导出使用当前价格表和 Devis 模板；服务 Prix revendeur＝SMRP，计算列保留公式。";
 
- $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td class="quote-action"><button data-product-remove="${i}" type="button">删除</button></td><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td><td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td>${quoteCells(p).map(v=>`<td>${v}</td>`).join("")}</tr>`).join("");
+ $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td class="quote-action"><button data-product-remove="${i}" type="button">删除</button></td><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td>${quoteDisplayCells(p).slice(0,2).map(v=>`<td>${v}</td>`).join("")}<td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td>${quoteDisplayCells(p).slice(2).map(v=>`<td>${v}</td>`).join("")}</tr>`).join("");
  $("exportBtn").disabled=mode==="product"?!selectedProducts.length:mode==="both"?!selectedProducts.length&&!matches.length:!matches.length;
 }
 ["clientLevel","roomCount","extraDiscount"].forEach(id=>$(id).addEventListener("input",()=>{renderProducts();if(matches.length)refreshResult()}));
@@ -304,7 +305,7 @@ $("productBody").addEventListener("change",e=>{
 $("productBody").addEventListener("click",e=>{if(e.target.dataset.productRemove!==undefined){selectedProducts.splice(+e.target.dataset.productRemove,1);resetCombinedMatches();renderProducts();}});
 function refreshResult(){
  const body=$("resultBody");body.innerHTML="";
- $("resultHead").innerHTML="<tr><th>操作</th><th>对应产品</th><th>Nom du modèle（可切换期限）</th><th>Référence produit</th><th>Quantité</th><th>FOB standard</th><th>SMRP</th><th>Prix Public</th><th>Support Yealink</th><th>% de soutien Yealink</th><th>Special FOB</th><th>Coût débarqué</th><th>Margin</th><th>Remise revendeur Base sur Prix Public</th><th>Remise revendeur Base sur SMRP</th><th>Prix revendeur</th></tr>";
+ $("resultHead").innerHTML="<tr><th>操作</th><th>对应产品</th><th>Nom du modèle（可切换期限）</th><th>Référence produit</th><th>Quantité</th><th>Remise revendeur Base sur SMRP</th><th>Prix revendeur</th><th>FOB standard</th><th>SMRP</th><th>Prix Public</th><th>Support Yealink</th><th>% de soutien Yealink</th><th>Special FOB</th><th>Coût débarqué</th><th>Margin</th><th>Remise revendeur Base sur Prix Public</th></tr>";
  $("resultPanel").classList.remove("hide");$("countTag").textContent=`${matches.length} 项`;
  $("exportBtn").disabled=matches.length===0;
  matches.forEach((m,i)=>{
@@ -312,8 +313,8 @@ function refreshResult(){
   tr.innerHTML=`<td class="quote-action"><button type="button" class="remove-row" data-i="${i}" style="background:#b83b36;padding:7px 10px">删除</button></td><td>${escapeHtml(m.product.model)}</td>
    <td><select class="sku-choice" data-i="${i}">${skuOptions(m)}</select></td>
    <td class="service-pn">${escapeHtml(m.selected.pn)}</td>
-   <td><input class="service-qty" data-i="${i}" type="number" min="1" step="1" value="${m.qty}"></td>
-   <td class="fob">${money(m.selected.fob)}</td><td class="smrp">${money(m.selected.smrp)}</td><td class="msrp">${money(m.selected.msrp)}</td>${quoteCells(m.selected,true).map(v=>`<td>${v}</td>`).join("")}`;
+   <td><input class="service-qty" data-i="${i}" type="number" min="1" step="1" value="${m.qty}"></td>${quoteDisplayCells(m.selected,true).slice(0,2).map(v=>`<td>${v}</td>`).join("")}
+   <td class="fob">${money(m.selected.fob)}</td><td class="smrp">${money(m.selected.smrp)}</td><td class="msrp">${money(m.selected.msrp)}</td>${quoteDisplayCells(m.selected,true).slice(2).map(v=>`<td>${v}</td>`).join("")}`;
   body.appendChild(tr);
  });
  // Search directly against the product-name column (first column) of the selected service price table.
