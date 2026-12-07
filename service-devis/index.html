@@ -9,7 +9,6 @@
 <header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>Service Devis</span></a><div style="display:flex;align-items:center;gap:12px"><a class="back" href="/">返回 SI 看板</a><button id="logout" type="button" style="background:transparent;color:white;border:1px solid #ffffff66;padding:7px 12px;font-size:14px">退出登录</button></div></div></header>
 <p id="accessError" class="status error" hidden style="max-width:900px;margin:30px auto">正在验证访问权限…</p>
 <main class="wrap" hidden>
-<nav class="sip-switch" aria-label="报价产品线"><a class="active" aria-current="page" href="./">MS</a><a href="./sip.html">SIP Phone</a></nav>
 <section class="hero" aria-labelledby="pageTitle">
 <span class="eyebrow">Yealink France · Service quoting</span>
 <h1 id="pageTitle">Devis 报价生成器</h1>
@@ -19,6 +18,7 @@
 </section>
 <div class="steps" aria-label="生成步骤"><div class="step"><b>1</b>确认价格表</div><div class="step"><b>2</b>选择报价类型并添加内容</div><div class="step"><b>3</b>核对报价并导出</div></div>
 
+<nav class="sip-switch" aria-label="报价产品线"><a class="active" aria-current="page" href="./">MS</a><a href="./sip.html">SIP Phone</a></nav>
 <section class="panel" aria-labelledby="priceTitle">
 <div class="panel-head"><span class="panel-num">价格</span><div><h2 id="priceTitle">MS 价格表</h2><p>当前文件：<strong id="priceName">正在读取…</strong></p></div></div>
 <div class="controls"><div class="field"><label for="priceFile">上传含 Price / AMS / PrimeCare 的价格表 Excel</label><input id="priceFile" type="file" accept=".xlsx,.xlsm"><div class="hint">工作表名称：Price、Warranty-AMS(new)、Partner PrimeCare。</div></div></div>
