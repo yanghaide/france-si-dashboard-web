@@ -107,6 +107,7 @@ function renderEdit(){
 async function exportEdit(){
  if(!state.original)throw new Error("请先上传已有 Devis");
  await script("exceljs");const w=new ExcelJS.Workbook();await w.xlsx.load(state.original);const ws=w.getWorksheet("cotation");if(!ws)throw new Error("找不到 cotation");
+ for(let r=9;r<=ws.rowCount;r++)for(let c=1;c<=12;c++){const cell=ws.getRow(r).getCell(c),v=cell.value;if(v&&typeof v==="object"&&(v.sharedFormula||v.shareType==="shared")){const formula=cell.formula;if(formula)cell.value={formula,result:typeof v.result==="number"?v.result:undefined}}}
  const parsed=parseExisting(ws),kept=state.editProducts.concat(state.editServices),keptRows=new Set(kept.filter(p=>p.sourceRow).map(p=>p.sourceRow));
  for(const p of parsed.products.concat(parsed.services))if(!keptRows.has(p.sourceRow)){const row=ws.getRow(p.sourceRow);for(let c=1;c<=12;c++)row.getCell(c).value=null}
  const sample=ws.getRow(parsed.products[0]?.sourceRow||parsed.services[0]?.sourceRow||parsed.header+1),styles=[];for(let c=1;c<=12;c++)styles[c]=JSON.parse(JSON.stringify(sample.getCell(c).style||{}));
