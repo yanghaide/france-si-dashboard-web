@@ -117,7 +117,7 @@ async function exportEdit(){
   if(p.sourceRow){row.getCell(1).value=p.sku;row.getCell(2).value=p.pn;row.getCell(3).value=p.qty;if(!/^AMS-/i.test(p.sku)){row.getCell(7).value=p.support;row.getCell(10).value=p.margin}}
   else{for(let c=1;c<=12;c++)row.getCell(c).style=JSON.parse(JSON.stringify(styles[c]));if(/^AMS-/i.test(p.sku))fillService(row,p,p.qty,exchange);else fillProduct(row,p,exchange)}
  }
- w.calcProperties.fullCalcOnLoad=true;download(await w.xlsx.writeBuffer(),state.originalName.replace(/\.xlsx$/i,"")+"_new.xlsx")
+ w.calcProperties.fullCalcOnLoad=true;download(await w.xlsx.writeBuffer(),state.originalName)
 }
 function bind(){
  el("sipUploadBtn")?.addEventListener("click",async()=>{const f=el("sipPriceFile").files[0];if(!f){priceStatus("请选择 SIP 价格表",true);return}if(f.size>12*1024*1024){priceStatus("文件超过 12 MB",true);return}
