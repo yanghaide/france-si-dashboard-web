@@ -169,13 +169,15 @@ function readPriceSheet(ws,kind){
  const map={};ws.getRow(hr).eachCell((c,col)=>{const k=String(cellVal(c)??"").trim().toLowerCase();if(k)map[k]=col});
  const findCol=(needle)=>Object.entries(map).find(([k])=>k.includes(needle.toLowerCase()))?.[1];
  const cSku=findCol(kind==="AMS"?"name of ams":"name of primecare"),cPn=findCol("pn"),cFob=findCol("fob(usd)"),cSmrp=findCol("smrp(euro)"),cMsrp=findCol("msrp/list price(euro)"),cModel=findCol(kind==="AMS"?"model":"serie");
- const rows=[];let currentSerie="";
+ const cPrimeModels=kind==="PrimeCare"?findCol("model"):0;
+ const rows=[];let currentSerie="",currentPrimeModels="";
  for(let r=hr+1;r<=ws.rowCount;r++){
   const row=ws.getRow(r),sku=cellVal(row.getCell(cSku));
   if(kind==="PrimeCare"&&cModel){const value=cellVal(row.getCell(cModel));if(value!==null&&value!==undefined&&String(value).trim())currentSerie=String(value).trim();}
+  if(kind==="PrimeCare"&&cPrimeModels){const value=cellVal(row.getCell(cPrimeModels));if(value!==null&&value!==undefined&&String(value).trim())currentPrimeModels=String(value).trim();}
   if(!sku)continue;
   const match=String(sku).match(/-(\d)\s*(?:YEAR|Y)$/i);if(!match)continue;
-  rows.push({sku:String(sku).trim(),pn:String(cellVal(row.getCell(cPn))??""),fob:num(cellVal(row.getCell(cFob))),smrp:num(cellVal(row.getCell(cSmrp))),msrp:num(cellVal(row.getCell(cMsrp))),model:kind==="PrimeCare"?currentSerie:String(cellVal(row.getCell(cModel))??""),term:+match[1],kind});
+  rows.push({sku:String(sku).trim(),pn:String(cellVal(row.getCell(cPn))??""),fob:num(cellVal(row.getCell(cFob))),smrp:num(cellVal(row.getCell(cSmrp))),msrp:num(cellVal(row.getCell(cMsrp))),model:kind==="PrimeCare"&&/single package with peripherals/i.test(currentSerie)?currentPrimeModels||currentSerie:kind==="PrimeCare"?currentSerie:String(cellVal(row.getCell(cModel))??""),term:+match[1],kind});
  }
  return rows;
 }
@@ -226,7 +228,7 @@ function eligibleCandidates(product,type){
    return allowed.some(m=>norm(m)===norm(product.model));
   }).sort((a,b)=>a.term-b.term);
  }
- return priceRows.filter(x=>x.kind==="PrimeCare"&&primecareSeriesMatches(product.model,x.model))
+ return priceRows.filter(x=>{if(x.kind!=="PrimeCare")return false;const catalog=catalogFor("primecare",x.sku);return primecareSeriesMatches(product.model,x.model)||(/single package with peripherals/i.test(x.model)&&hostEligible(product.model,catalog?.hostModels));})
   .sort((a,b)=>a.term-b.term||a.sku.localeCompare(b.sku));
 }
 function preferred(list,term){return list.find(x=>x.term===term)||list[0]}
