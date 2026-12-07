@@ -96,7 +96,7 @@ $("deletePriceBtn").addEventListener("click",async()=>{
 });
 const status=(msg,error=false)=>{$("status").textContent=msg;$("status").className="status"+(error?" error":"")};
 const norm=v=>String(v??"").toUpperCase().replace(/[^A-Z0-9]/g,"");
-const cellVal=c=>{let v=c?.value;if(v&&typeof v==="object"&&"result"in v)v=v.result;return v};
+const cellVal=c=>{let v=c?.value;if(v&&typeof v==="object"&&"result"in v)v=v.result;if(v&&typeof v==="object"&&Array.isArray(v.richText))return v.richText.map(part=>part.text||"").join("");if(v&&typeof v==="object"&&"text"in v)return v.text;return v};
 const num=v=>{if(typeof v==="number")return v;if(v==null||v==="")return 0;const n=Number(String(v).replace(/[,$€\s]/g,""));return Number.isFinite(n)?n:0};
 const getSheet=(wb,n)=>wb.worksheets.find(s=>s.name.toLowerCase()===n.toLowerCase());
 function colNumber(s){let n=0;for(const ch of s)n=n*26+ch.charCodeAt(0)-64;return n}
