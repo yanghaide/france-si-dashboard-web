@@ -305,7 +305,7 @@ $("productBody").addEventListener("change",e=>{
 $("productBody").addEventListener("click",e=>{if(e.target.dataset.productRemove!==undefined){selectedProducts.splice(+e.target.dataset.productRemove,1);resetCombinedMatches();renderProducts();}});
 function refreshResult(){
  const body=$("resultBody");body.innerHTML="";
- $("resultHead").innerHTML="<tr><th>操作</th><th>对应产品</th><th>Nom du modèle（可切换期限）</th><th>Référence produit</th><th>Quantité</th><th>Remise revendeur Base sur SMRP</th><th>Prix revendeur</th><th>FOB standard</th><th>SMRP</th><th>Prix Public</th><th>Support Yealink</th><th>% de soutien Yealink</th><th>Special FOB</th><th>Coût débarqué</th><th>Margin</th><th>Remise revendeur Base sur Prix Public</th></tr>";
+ $("resultHead").innerHTML="<tr><th>操作</th><th>对应产品</th><th title=\"Nom du modèle（可切换期限）\" aria-label=\"Nom du modèle（可切换期限）\">Service SKU</th><th title=\"Référence produit\" aria-label=\"Référence produit\">Réf. produit</th><th>Quantité</th><th title=\"Remise revendeur Base sur SMRP\" aria-label=\"Remise revendeur Base sur SMRP\">Remise SMRP</th><th>Prix revendeur</th><th>FOB standard</th><th>SMRP</th><th>Prix Public</th><th title=\"Support Yealink\" aria-label=\"Support Yealink\">Support YL</th><th title=\"% de soutien Yealink\" aria-label=\"% de soutien Yealink\">Soutien YL %</th><th>Special FOB</th><th>Coût débarqué</th><th>Margin</th><th title=\"Remise revendeur Base sur Prix Public\" aria-label=\"Remise revendeur Base sur Prix Public\">Remise Prix Public</th></tr>";
  $("resultPanel").classList.remove("hide");$("countTag").textContent=`${matches.length} 项`;
  $("exportBtn").disabled=matches.length===0;
  matches.forEach((m,i)=>{
