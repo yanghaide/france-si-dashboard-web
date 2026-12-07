@@ -135,3 +135,8 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 #productSection th:first-child,#serviceSection th:first-child{position:sticky;left:0;top:0;z-index:4;min-width:64px;width:64px;max-width:64px;box-shadow:2px 0 5px #173c2818}
 #productSection td:first-child,#serviceSection td:first-child{position:sticky;left:0;z-index:2;background:#fff;min-width:64px;width:64px;box-shadow:2px 0 5px #173c2818}
 #productSection .quote-action button,#serviceSection .quote-action button{white-space:nowrap;padding:7px 10px}
+
+/* Keep prioritized quote headers on one line. */
+#productSection th,#serviceSection th{white-space:nowrap;overflow-wrap:normal;max-width:none;min-width:0}
+#productSection th:first-child,#serviceSection th:first-child{min-width:64px;max-width:64px}
+#productSection td:first-child,#serviceSection td:first-child{min-width:64px}
