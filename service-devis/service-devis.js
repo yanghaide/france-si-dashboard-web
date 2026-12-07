@@ -76,13 +76,16 @@ $("uploadPriceBtn").addEventListener("click",async()=>{
  if(f.size>12*1024*1024){priceStatus("Excel 文件过大，请使用小于 12 MB 的价格表。",true);return}
  const button=$("uploadPriceBtn");button.disabled=true;
  try{priceStatus("正在读取价格表…");await loadLibrary("exceljs");const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());
- const ams=wb.worksheets.find(ws=>findHeaderRow(ws,["name of ams","fob(usd)"]));
+ const amsSheet=wb.worksheets.find(ws=>/^warranty-ams\(new\)$/i.test(ws.name.trim()))||wb.worksheets.find(ws=>/^warranty-ams/i.test(ws.name.trim()));
+ const ams=amsSheet&&findHeaderRow(amsSheet,["name of ams","fob(usd)"])?amsSheet:wb.worksheets.find(ws=>findHeaderRow(ws,["name of ams","fob(usd)"]));
  const prime=wb.worksheets.find(ws=>findHeaderRow(ws,["name of primecare","fob(usd)"]));
  const priceSheet=wb.worksheets.find(ws=>ws.name.trim().toLowerCase()==="price");
  if(!ams&&!prime&&!priceSheet)throw new Error("没有找到服务价格表。请上传含有 Name of AMS 或 Name of PrimeCare 及 FOB(USD) 列的 Excel；普通 Devis/Pricelist 模板不能作为服务价格表。");
- const rows=[...(ams?readPriceSheet(ams,"AMS"):[]),...(prime?readPriceSheet(prime,"PrimeCare"):[]),...(priceSheet?readProductPriceSheet(priceSheet):[])];if(!rows.length)throw new Error("价格表没有有效产品或服务 SKU，请检查产品名称中的年限和价格列。");
- priceStatus(`已读取 ${rows.length} 个服务 SKU，正在保存到数据库…`);
- await ownerRequest("POST",{filename:f.name,rows});await refreshPricing();$("priceFile").value="";priceStatus("已保存到数据库："+f.name+`（${rows.length} 个服务 SKU）`)
+ const amsRows=ams?readPriceSheet(ams,"AMS"):[],primeRows=prime?readPriceSheet(prime,"PrimeCare"):[],productRows=priceSheet?readProductPriceSheet(priceSheet):[];
+ if(amsSheet&&!amsRows.length)throw new Error("检测到 AMS 工作表，但未读取到 AMS SKU。请检查 Name of AMS、FOB(USD)、年限和价格列，价格表未保存。");
+ const rows=[...amsRows,...primeRows,...productRows];if(!rows.length)throw new Error("价格表没有有效产品或服务 SKU，请检查产品名称中的年限和价格列。");
+ priceStatus(`已读取产品 ${productRows.length} 项、AMS ${amsRows.length} 项、PrimeCare ${primeRows.length} 项，正在保存到数据库…`);
+ await ownerRequest("POST",{filename:f.name,rows});await refreshPricing();$("priceFile").value="";priceStatus("已保存到数据库："+f.name+`（产品 ${productRows.length} 项、AMS ${amsRows.length} 项、PrimeCare ${primeRows.length} 项）`)
  }catch(e){priceStatus(e.message||String(e),true)}
  finally{button.disabled=!!$("priceName").textContent&&$("priceName").textContent!=="尚未上传价格表"}
 });
