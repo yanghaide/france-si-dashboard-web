@@ -243,19 +243,23 @@ function makeMatch(product,term){
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function money(v){return Number(v||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})}
 function skuOptions(m){return m.candidates.map((x,i)=>`<option value="${i}" ${x.sku===m.selected.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}
+function quoteRates(){const level=$("clientLevel").value;const client={Strategy:.05,Gold:.04,Silver:.03,Certified:.02,SMRP:0}[level]||0;const rooms=$("roomCount").value===""?null:Math.max(0,Math.floor(Number($("roomCount").value)||0));const project=rooms===null?0:rooms>=50?.08:rooms>=20?.06:rooms>=10?.03:0;const extra=$("extraDiscount").value===""?0:Math.max(0,Number($("extraDiscount").value)||0)/100;return {client,project,extra}}
+const percent=v=>Number.isFinite(v)?(v*100).toFixed(1).replace(/\.0$/,"")+"%":"";
+function quoteCells(item,service=false){const fob=Number(item.fob)||0,smrp=Number(item.smrp)||0,publicPrice=Number(item.msrp)||0,{client,project,extra}=quoteRates();const support=service?0:(project+extra)*smrp*1.14,special=fob-support;const landed=service?special/1.14:special*(Number(item.landedFactor)>0?Number(item.landedFactor):1.02)/1.14;const discount=service?0:client+project+extra,reseller=service?smrp:smrp*(1-discount);return [money(support),percent(fob?support/fob:0),money(special),money(landed),percent(service?(reseller?(reseller-landed)/reseller:0):(Number(item.smrpMargin)||0)+.05-client),service?"":percent(publicPrice?(publicPrice-reseller)/publicPrice:0),percent(discount),money(reseller)]}
 function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
- $("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("resetBtn").hidden=mode!=="service";
+ $("quoteSettings").hidden=mode==="service";$("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("resetBtn").hidden=mode!=="service";
  $("serviceTypeField").hidden=mode==="product";$("defaultTermField").hidden=mode==="product";$("termHint").hidden=mode==="product";$("primecareByodHint").hidden=mode==="product"||$("serviceType").value!=="primecare";$("scanBtn").hidden=mode==="product";$("resultIntro").hidden=mode==="product";
  $("scanBtn").textContent=mode==="both"?"匹配所选产品的服务":$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis 并匹配 PrimeCare";
  $("optionsSubtitle").textContent=mode==="product"?"搜索产品型号或 PN，调整数量后导出。":mode==="service"?"上传客户 Devis，选择服务类型和年限，再读取匹配。":"先搜索添加产品，再选择服务类型和默认年限并匹配。";
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
  $("resultHint").textContent=mode==="service"?"服务报价会在客户 Devis 后空两行追加；Prix revendeur＝SMRP，导出保留原有工作表与公式。":"导出使用当前价格表和 Devis 模板；服务 Prix revendeur＝SMRP，计算列保留公式。";
 
- $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td><td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td><td><button data-product-remove="${i}" type="button">删除</button></td></tr>`).join("");
+ $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td><td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td>${quoteCells(p).map(v=>`<td>${v}</td>`).join("")}<td><button data-product-remove="${i}" type="button">删除</button></td></tr>`).join("");
  $("exportBtn").disabled=mode==="product"?!selectedProducts.length:mode==="both"?!selectedProducts.length&&!matches.length:!matches.length;
 }
+["clientLevel","roomCount","extraDiscount"].forEach(id=>$(id).addEventListener("input",()=>{renderProducts();if(matches.length)refreshResult()}));
 document.querySelectorAll("[data-quote-mode]").forEach(button=>button.addEventListener("click",()=>{if(editorActive)setEditorMode(false);$("quoteMode").value=button.dataset.quoteMode;renderProducts();if(button.dataset.quoteMode!=="service")$("productSearch").focus()}));
 $("quoteMode").addEventListener("change",renderProducts);
 function resetCombinedMatches(){if($("quoteMode").value==="both"&&matches.length){matches=[];$("resultBody").innerHTML="";$("countTag").textContent="0 项";status("产品已更新，请重新匹配服务。")}}
@@ -300,16 +304,16 @@ $("productBody").addEventListener("change",e=>{
 $("productBody").addEventListener("click",e=>{if(e.target.dataset.productRemove!==undefined){selectedProducts.splice(+e.target.dataset.productRemove,1);resetCombinedMatches();renderProducts();}});
 function refreshResult(){
  const body=$("resultBody");body.innerHTML="";
- $("resultHead").innerHTML="<tr><th>产品型号</th><th>原 PN</th><th>原数量</th><th>服务 SKU（可切换期限）</th><th>服务 PN</th><th>服务数量</th><th>FOB (USD)</th><th>SMRP (€)</th><th>Prix Public (€)</th><th>操作</th></tr>";
+ $("resultHead").innerHTML="<tr><th>对应产品</th><th>Nom du modèle（可切换期限）</th><th>Référence produit</th><th>Quantité</th><th>FOB standard</th><th>SMRP</th><th>Prix Public</th><th>Support Yealink</th><th>% de soutien Yealink</th><th>Special FOB</th><th>Coût débarqué</th><th>Margin</th><th>Remise revendeur Base sur Prix Public</th><th>Remise revendeur Base sur SMRP</th><th>Prix revendeur</th><th>操作</th></tr>";
  $("resultPanel").classList.remove("hide");$("countTag").textContent=`${matches.length} 项`;
  $("exportBtn").disabled=matches.length===0;
  matches.forEach((m,i)=>{
   const tr=document.createElement("tr");
-  tr.innerHTML=`<td>${escapeHtml(m.product.model)}</td><td>${escapeHtml(m.product.pn)}</td><td>${m.product.qty}</td>
+  tr.innerHTML=`<td>${escapeHtml(m.product.model)}</td>
    <td><select class="sku-choice" data-i="${i}">${skuOptions(m)}</select></td>
    <td class="service-pn">${escapeHtml(m.selected.pn)}</td>
    <td><input class="service-qty" data-i="${i}" type="number" min="1" step="1" value="${m.qty}"></td>
-   <td class="fob">${money(m.selected.fob)}</td><td class="smrp">${money(m.selected.smrp)}</td><td class="msrp">${money(m.selected.msrp)}</td>
+   <td class="fob">${money(m.selected.fob)}</td><td class="smrp">${money(m.selected.smrp)}</td><td class="msrp">${money(m.selected.msrp)}</td>${quoteCells(m.selected,true).map(v=>`<td>${v}</td>`).join("")}
    <td><button type="button" class="remove-row" data-i="${i}" style="background:#b83b36;padding:7px 10px">删除</button></td>`;
   body.appendChild(tr);
  });
@@ -321,8 +325,7 @@ function refreshResult(){
  $("serviceSearch").disabled=!searchRows.length;
  $("addRowBtn").disabled=!searchRows.length;
  document.querySelectorAll(".sku-choice").forEach(el=>el.addEventListener("change",e=>{
-  const m=matches[+e.target.dataset.i];m.selected=m.candidates[+e.target.value];const tr=e.target.closest("tr");
-  tr.querySelector(".service-pn").textContent=m.selected.pn;tr.querySelector(".fob").textContent=money(m.selected.fob);tr.querySelector(".smrp").textContent=money(m.selected.smrp);tr.querySelector(".msrp").textContent=money(m.selected.msrp);
+  const m=matches[+e.target.dataset.i];m.selected=m.candidates[+e.target.value];refreshResult();
  }));
  document.querySelectorAll(".service-qty").forEach(el=>el.addEventListener("change",e=>{const m=matches[+e.target.dataset.i];m.qty=Math.max(1,Math.floor(num(e.target.value)||1));e.target.value=m.qty}));
  document.querySelectorAll(".remove-row").forEach(el=>el.addEventListener("click",e=>{matches.splice(+e.target.dataset.i,1);refreshResult()}));
@@ -761,6 +764,13 @@ async function buildNewQuoteWorkbook(){
  await book.xlsx.load(bytes);
  const sheet=getSheet(book,"Devis");
  if(!sheet||book.worksheets.length!==1)throw new Error("默认模板必须只包含 Devis 工作表。");
+ const {client,project,extra}=quoteRates();
+ if(extra>=1)throw new Error("Autre remise SMRP 需小于 100%。");
+ sheet.getCell("F1").value=$("clientLevel").value;
+ sheet.getCell("F2").value={formula:formulaOf(sheet.getCell("F2")),result:client};
+ sheet.getCell("F3").value=$("roomCount").value===""?null:Math.max(0,Math.floor(Number($("roomCount").value)||0));
+ sheet.getCell("F4").value={formula:formulaOf(sheet.getCell("F4")),result:project};
+ sheet.getCell("F6").value=$("extraDiscount").value===""?null:extra;
  const template=sheet.getRow(12);
  const formulaByColumn={};
  for(let c=7;c<=14;c++)formulaByColumn[c]=formulaOf(template.getCell(c));
@@ -789,16 +799,16 @@ async function buildNewQuoteWorkbook(){
    put(13,`(E${r}-N${r})/E${r}`,0);
   }else{
    const original=col=>formulaByColumn[col]?translateFormula(formulaByColumn[col],12,r):null;
-   put(7,original(7)||`($F$4+$F$6)*E${r}*1.14`,0);
-   put(8,original(8)||`G${r}/D${r}`,0);
-   put(9,original(9)||`D${r}-G${r}`,fob);
+   put(7,original(7)||`($F$4+$F$6)*E${r}*1.14`,(project+extra)*smrp*1.14);
+   put(8,original(8)||`G${r}/D${r}`,fob?(project+extra)*smrp*1.14/fob:0);
+   put(9,original(9)||`D${r}-G${r}`,fob-(project+extra)*smrp*1.14);
    const landedFactor=Number(item.landedFactor)>0?Number(item.landedFactor):1.02;
-   put(10,`I${r}*${landedFactor}/$J$1`,fob*landedFactor/1.14);
+   put(10,`I${r}*${landedFactor}/$J$1`,(fob-(project+extra)*smrp*1.14)*landedFactor/1.14);
    if(typeof item.smrpMargin!=="number"||!Number.isFinite(item.smrpMargin))throw new Error(`价格表中「${item.sku}」缺少 SMRP margin。`);
-   put(11,`${item.smrpMargin}+5%-$F$2`,item.smrpMargin+0.05-0.04);
-   put(13,original(13)||`$F$2+$F$4+$F$6`,0.04);
-   put(14,original(14)||`E${r}*(1-M${r})`,smrp*0.96);
-   put(12,original(12)||`(F${r}-N${r})/F${r}`,(msrp-smrp*0.96)/msrp);
+   put(11,`${item.smrpMargin}+5%-$F$2`,item.smrpMargin+0.05-client);
+   put(13,original(13)||`$F$2+$F$4+$F$6`,client+project+extra);
+   put(14,original(14)||`E${r}*(1-M${r})`,smrp*(1-client-project-extra));
+   put(12,original(12)||`(F${r}-N${r})/F${r}`,(msrp-smrp*(1-client-project-extra))/msrp);
   }
  }
  book.calcProperties.fullCalcOnLoad=true;
