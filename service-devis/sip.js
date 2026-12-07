@@ -83,8 +83,8 @@ async function exportQuote(){
  if(!state.products.length)throw new Error("请先添加产品");
  const w=await templateBook(),ws=w.getWorksheet("cotation");if(!ws)throw new Error("模板缺少 cotation");
  const source=ws.getRow(10),styles=[];for(let c=1;c<=12;c++)styles[c]=JSON.parse(JSON.stringify(source.getCell(c).style||{}));
- const height=source.height;for(let r=9;r<=Math.max(ws.rowCount,9+state.products.length*2);r++){const row=ws.getRow(r);for(let c=1;c<=12;c++)row.getCell(c).value=null}
- const exchange=rate();applyHeader(ws);let n=9;
+ const height=source.height;for(let r=10;r<=Math.max(ws.rowCount,9+state.products.length*2);r++){const row=ws.getRow(r);for(let c=1;c<=12;c++)row.getCell(c).value=null}
+ const exchange=rate();applyHeader(ws);let n=10;
  for(const p of state.products){let row=ws.getRow(n++);row.height=height;for(let c=1;c<=12;c++)row.getCell(c).style=JSON.parse(JSON.stringify(styles[c]));fillProduct(row,p,exchange)}
  const missing=[];for(const p of state.products){if(p.noService)continue;const x=serviceFor(p,p.term||el("sipTerm").value);if(!x){missing.push(p.sku);continue}let row=ws.getRow(n++);row.height=height;for(let c=1;c<=12;c++)row.getCell(c).style=JSON.parse(JSON.stringify(styles[c]));fillService(row,x,p.qty,exchange)}
  if(missing.length)throw new Error("这些产品没有所选年限的 AMS："+missing.join("、"));
