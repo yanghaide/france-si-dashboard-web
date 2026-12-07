@@ -116,7 +116,7 @@ async function exportEdit(){
  const exchange=number(value(ws.getCell("G1")))||1.14;let dest=ws.rowCount+1;
  for(const p of kept){
   const row=ws.getRow(p.sourceRow||dest++);
-  if(p.sourceRow){row.getCell(1).value=p.sku;row.getCell(2).value=p.pn;row.getCell(3).value=p.qty;if(!/^AMS-/i.test(p.sku)){row.getCell(7).value=p.support;row.getCell(10).value=p.margin}}
+  if(p.sourceRow){row.getCell(1).value=p.sku;row.getCell(2).value=p.pn;row.getCell(3).value=p.qty;if(!/^AMS-/i.test(p.sku)){const n=row.number;row.getCell(7).value=p.support;row.getCell(6).value={formula:"IFERROR(G"+n+"/D"+n+",0)"};row.getCell(8).value={formula:"D"+n+"-G"+n};row.getCell(9).value={formula:"H"+n+"*1.02/$G$1"};row.getCell(10).value=p.margin;row.getCell(11).value={formula:"IFERROR((E"+n+"-L"+n+")/E"+n+",0)"};row.getCell(12).value={formula:"IFERROR(I"+n+"/(1-J"+n+"),0)"}}}
   else{for(let c=1;c<=12;c++)row.getCell(c).style=JSON.parse(JSON.stringify(styles[c]));if(/^AMS-/i.test(p.sku))fillService(row,p,p.qty,exchange);else fillProduct(row,p,exchange)}
  }
  applyHeader(ws);w.calcProperties.fullCalcOnLoad=true;download(await w.xlsx.writeBuffer(),state.originalName)
