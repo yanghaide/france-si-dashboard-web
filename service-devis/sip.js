@@ -17,8 +17,7 @@ async function request(type,method="GET",body){
 function priceStatus(text,error=false){const x=el("sipPriceStatus");if(x){x.textContent=text;x.className="status"+(error?" error":"")}}
 function status(text,error=false,id="sipQuoteStatus"){const x=el(id);if(x){x.textContent=text;x.className="status"+(error?" error":"")}}
 async function refresh(){
- const [ms,sip]=await Promise.all([request("ms"),request("sip")]);
- state.msName=ms.filename||"尚未上传";if(el("sipMsPriceName"))el("sipMsPriceName").textContent=state.msName;
+ const sip=await request("sip");
  state.canEdit=!!sip.canEditPricing;state.priceProducts=(sip.rows||[]).filter(x=>x.kind==="SIPProduct");state.services=(sip.rows||[]).filter(x=>x.kind==="SIPAMS");
  if(el("sipPriceName"))el("sipPriceName").textContent=sip.filename||"尚未上传";
  if(el("sipPriceFile"))el("sipPriceFile").disabled=!!sip.filename||!state.canEdit;
