@@ -39,6 +39,12 @@ function normalizeProject(record) {
 }
 const projectIsClosed = record => record.won === '是' || record.stage === '丢单' || (record.stage === '其他' && /^(丢单|已丢单|终止|取消|已结束|已部署)$/.test(record.legacyStage || ''));
 
+function normalizeSiActions(row) {
+  const todos = Array.isArray(row.todos) ? row.todos : [];
+
+  return { ...row, next: [], todos };
+}
+
 const consultationStages = ['待澄清需求', '方案准备中', '已提供方案', '跟进中', '暂缓', '不再推进', '已转项目'];
 function consultationProjectDraft(row) {
   const entries = [
@@ -89,7 +95,7 @@ const fields = {
       ['meetings', '会议记录', 'meetings'],
     ]],
     ['跟进记录', [
-      ['updates', '最近进展', 'entries'], ['next', '下一步', 'entries'], ['todos', '待办', 'todos'],
+      ['updates', '最近进展', 'entries'], ['todos', '下一步与待办', 'todos'],
     ]],
     ['机会与资料', [
       ['products', '产品机会与导入', 'entries'], ['extra', '自定义字段', 'extra'],
@@ -860,12 +866,12 @@ function applyBoardData(data, fromCache=false) {
     try{const key=boardCacheKey();if(key)sessionStorage.setItem(key,JSON.stringify({savedAt:Date.now(),data}));}catch{}
   }
   state.data = data;
-  const clients = data.clients.map(row => ({ ...row, customerGroup: siGroup(row), searchText: fold([
+  const clients = data.clients.map(raw => { const row = normalizeSiActions(raw); return { ...row, customerGroup: siGroup(row), searchText: fold([
     row.name, row.city, row.sales, row.type, row.tier, row.distributor,
     ...row.products.map(item => item.text), ...(Array.isArray(row.services) ? row.services : []).map(item => item.text),
     ...row.projects.flatMap(project => [project.name, project.sku]),
     ...updates(row).map(item => item.text), ...(row.todos || []).map(item => item.text), row.profileSummary, ...(row.contacts || []), ...(row.meetings || []).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
-  ].join(' ')) }));
+  ].join(' ')) }; });
   const projects = data.projects.map(row => ({ ...row, searchText: fold([
     row.name, row.si, row.sales, row.sku, row.loanProduct, row.summary, row.reportDate, row.winDate, row.projectUrl,
     ...(row.followups || []).map(item => item.text), ...(row.todos || []).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
@@ -2052,6 +2058,7 @@ function readRecord(kind) {
     else if (type === 'lines') record[key] = value(key).split('\n').map(line => line.trim()).filter(Boolean);
     else record[key] = type === 'boolean' ? value(key) === 'yes' : value(key);
   }
+  if (kind === 'si') record.next = [];
   return record;
 }
 
