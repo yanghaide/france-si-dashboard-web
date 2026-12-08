@@ -33,6 +33,7 @@ async function ownerRequest(method="GET",body,query=""){
 async function usageEvent(action){try{await ownerRequest("POST",{action},"?usage=event")}catch(error){console.warn("使用日志记录失败",error)}}
 async function loadUsageLogs(){const panel=$("usageLogPanel");if(!panel||panel.hidden)return;try{const data=await ownerRequest("GET",undefined,"?usage=logs");const names={open:"打开页面",export_quote:"导出报价",export_edit:"导出编辑后的 Devis",upload_price:"上传价格表",delete_price:"删除价格表"};$("usageLogRows").replaceChildren(...(data.rows||[]).map(row=>{const tr=document.createElement("tr");for(const value of [new Date(row.created_at).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false}),row.email,row.service==="sip"?"SIP":"MS",names[row.action]||row.action]){const td=document.createElement("td");td.textContent=value;tr.append(td)}return tr}));$("usageLogStatus").textContent=`共显示 ${(data.rows||[]).length} 条（最多 500 条）`}catch(e){$("usageLogStatus").textContent=e.message||String(e)}}
 $("usageLogRefresh").addEventListener("click",loadUsageLogs);
+$("usageLogToggle").addEventListener("click",()=>{const panel=$("usageLogPanel"),show=panel.hidden;panel.hidden=!show;$("usageLogToggle").setAttribute("aria-expanded",String(show));if(show){void loadUsageLogs();panel.scrollIntoView({behavior:"smooth",block:"start"})}});
 async function refreshPricing(){
  const data=await ownerRequest();priceRows=data.rows||[];
  $("priceName").textContent=$("visiblePriceName").textContent=data.filename||"尚未上传价格表";
@@ -56,11 +57,10 @@ async function initOwner(){
   if(!permission?.roles?.some(role=>role==="full"||role==="devis"))throw new Error("该账号无权访问 Devis 生成器。");
   if(!permission.isOwner){document.querySelector(".panel[aria-labelledby=priceTitle]").hidden=true;document.querySelector(".back").hidden=true;}
   document.querySelector("main").hidden=false;
-  $("usageLogPanel").hidden=!permission.isOwner;
+  $("usageLogToggle").hidden=!permission.isOwner;
   try{
    await refreshPricing();
    void usageEvent("open");
-   if(permission.isOwner)void loadUsageLogs();
    $("scanBtn").disabled=false;
    priceStatus(priceRows.length?"价格表已从数据库加载。":"请先选择并上传服务价格表 Excel。");
   }catch(e){
