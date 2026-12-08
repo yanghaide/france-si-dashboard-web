@@ -57,7 +57,6 @@ async function initOwner(){
   $("devisLogLink").hidden=!permission.isOwner;
   try{
    await refreshPricing();
-   void usageEvent("open");
    $("scanBtn").disabled=false;
    priceStatus(priceRows.length?"价格表已从数据库加载。":"请先选择并上传服务价格表 Excel。");
   }catch(e){
