@@ -84,6 +84,8 @@ const fields = {
       ['distributor', '分销商'], ['customerGroup', '看板分组', 'choice', ['中腰客户', '其他客户', '头部客户']],
       ['segment', '客户细分'], ['posClass', 'POS 分类'],
       ['contact', '建联情况', 'long'],
+    ]],
+    ['联系人', [
       ['contacts', '联系人', 'lines'],
     ]],
     ['客户档案', [
