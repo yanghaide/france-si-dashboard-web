@@ -1002,18 +1002,21 @@ function recordDetails(kind, row) {
         facts.push(fact(label, value));
       }
     }
-    return (facts.length ? section(title, '<dl class="project-facts">' + facts.join('') + '</dl>',
+    return (facts.length || (si && title === '客户档案') ? section(title,
+      facts.length ? '<dl class="project-facts">' + facts.join('') + '</dl>' : '<p class="missing">暂无客户档案。</p>',
       editRecordLink(kind, row, '编辑', group[0][0])) : '') + lists.join('');
   };
   const recent = si ? section('最近进展',
     listOf(updates(row)) || '<p class="missing">暂无进展记录。</p>',
     editRecordLink(kind, row, '管理记录', 'updates')) : '';
   const [profile, ...otherGroups] = fields[kind];
+  const leadingGroups = si ? otherGroups.slice(0, 2) : [];
+  const remainingGroups = si ? otherGroups.slice(2) : otherGroups;
   return '<div class="drawer-heading"><h2 id="drawer-title">' + esc(row.name) + '</h2><div class="actions detail-actions">' +
     editRecordLink(kind, row, '编辑' + recordLabel(kind)) +
     (kind === 'project' ? archiveLink(row) : '') +
     action('删除' + recordLabel(kind), 'outline danger-text', 'data-delete-confirm="' + kind + '" data-id="' + esc(row.id) + '"') +
-    '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' + renderFieldGroup(profile) + recent + relationship + archivedNames + consultationLinks + conversion + kpiRecordSection(kind, row) + otherGroups.map(renderFieldGroup).join('');
+    '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' + renderFieldGroup(profile) + leadingGroups.map(renderFieldGroup).join('') + recent + relationship + archivedNames + consultationLinks + conversion + kpiRecordSection(kind, row) + remainingGroups.map(renderFieldGroup).join('');
 }
 
 function findRecord(kind, id) {
