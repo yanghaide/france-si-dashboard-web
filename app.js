@@ -40,13 +40,8 @@ function normalizeProject(record) {
 const projectIsClosed = record => record.won === '是' || record.stage === '丢单' || (record.stage === '其他' && /^(丢单|已丢单|终止|取消|已结束|已部署)$/.test(record.legacyStage || ''));
 
 function normalizeSiActions(row) {
-  const todos = Array.isArray(row.todos) ? [...row.todos] : [];
-  for (const entry of Array.isArray(row.next) ? row.next : []) {
-    if (!entry?.text?.trim()) continue;
-    if (!todos.some(todo => todo.text === entry.text && (todo.date || '') === (entry.date || ''))) {
-      todos.push({ text: entry.text, date: entry.date || '', done: false });
-    }
-  }
+  const todos = Array.isArray(row.todos) ? row.todos : [];
+
   return { ...row, next: [], todos };
 }
 
