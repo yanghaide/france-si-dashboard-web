@@ -19,7 +19,7 @@ let devisWb=null,priceWb=null,devisFileBuffer=null,products=[],devisDataRows=[],
 const API="https://vaqkfjkgyzuvamkfwdzn.supabase.co";
 const API_KEY="sb_publishable_yF_OPkoRcrUZp2xxUtF0NA_btoFvxJI";
 localStorage.removeItem("yealink_service_devis_price_rows_v1");
-async function ownerRequest(method="GET",body){
+async function ownerRequest(method="GET",body,query=""){
  let session;try{session=JSON.parse(localStorage.getItem("france-si-session")||"null")}catch{}
  if(!session?.access_token)throw new Error("请先使用你的邮箱登录 SI 看板。");
  if(session.expires_at<Date.now()/1000+60){
@@ -27,9 +27,12 @@ async function ownerRequest(method="GET",body){
   if(!refresh.ok)throw new Error("登录已过期，请返回看板重新登录。");
   session=await refresh.json();session.expires_at=Date.now()/1000+session.expires_in;localStorage.setItem("france-si-session",JSON.stringify(session));
  }
- const res=await fetch(API+"/functions/v1/service-devis-pricing",{method,headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+ const res=await fetch(API+"/functions/v1/service-devis-pricing"+query,{method,headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
  const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||"价格表操作失败（"+res.status+"）。");return data;
 }
+async function usageEvent(action){try{await ownerRequest("POST",{action},"?usage=event")}catch(error){console.warn("使用日志记录失败",error)}}
+async function loadUsageLogs(){const panel=$("usageLogPanel");if(!panel||panel.hidden)return;try{const data=await ownerRequest("GET",undefined,"?usage=logs");const names={open:"打开页面",export_quote:"导出报价",export_edit:"导出编辑后的 Devis",upload_price:"上传价格表",delete_price:"删除价格表"};$("usageLogRows").replaceChildren(...(data.rows||[]).map(row=>{const tr=document.createElement("tr");for(const value of [new Date(row.created_at).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false}),row.email,row.service==="sip"?"SIP":"MS",names[row.action]||row.action]){const td=document.createElement("td");td.textContent=value;tr.append(td)}return tr}));$("usageLogStatus").textContent=`共显示 ${(data.rows||[]).length} 条（最多 500 条）`}catch(e){$("usageLogStatus").textContent=e.message||String(e)}}
+$("usageLogRefresh").addEventListener("click",loadUsageLogs);
 async function refreshPricing(){
  const data=await ownerRequest();priceRows=data.rows||[];
  $("priceName").textContent=$("visiblePriceName").textContent=data.filename||"尚未上传价格表";
@@ -53,8 +56,11 @@ async function initOwner(){
   if(!permission?.roles?.some(role=>role==="full"||role==="devis"))throw new Error("该账号无权访问 Devis 生成器。");
   if(!permission.isOwner){document.querySelector(".panel[aria-labelledby=priceTitle]").hidden=true;document.querySelector(".back").hidden=true;}
   document.querySelector("main").hidden=false;
+  $("usageLogPanel").hidden=!permission.isOwner;
   try{
    await refreshPricing();
+   void usageEvent("open");
+   if(permission.isOwner)void loadUsageLogs();
    $("scanBtn").disabled=false;
    priceStatus(priceRows.length?"价格表已从数据库加载。":"请先选择并上传服务价格表 Excel。");
   }catch(e){
@@ -834,6 +840,7 @@ $("exportBtn").addEventListener("click",async()=>{
   const dateParts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const datePart=type=>dateParts.find(part=>part.type===type).value;
   a.href=url;a.download=`${datePart("year")}${datePart("month")}${datePart("day")}.xlsx`;a.click();URL.revokeObjectURL(url);
+  void usageEvent("export_quote");
   status(`已生成 ${$("quoteMode").value==="service"?0:selectedProducts.length} 条产品、${$("quoteMode").value==="product"?0:matches.length} 条服务报价，公式已保留。`);
  }catch(e){status(e.message||String(e),true)}
  finally{renderProducts()}
@@ -1018,6 +1025,7 @@ $("editorExportBtn").addEventListener("click",async()=>{
   const blob=await editorBuildWorkbook(),url=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=url;a.download=editorFileName;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
+  void usageEvent("export_edit");
   editorMessage("导出完成，文件名保持为："+editorFileName+"。原工作簿其他内容未主动修改。");
  }catch(error){editorMessage(error.message||String(error),true)}
  finally{$("editorExportBtn").disabled=false}
