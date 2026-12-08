@@ -887,7 +887,6 @@ function applyBoardData(data, fromCache=false) {
   for (const group of ['all', 'high', 'medium', 'low']) {
     element('si-potential-' + group + '-count').textContent = '（' + (group === 'all' ? middleClients.length : middleClients.filter(row => potentialGroup(row) === group).length) + '）';
   }
-  element('si-name-options').replaceChildren(...clients.map(row => new Option(row.name, row.name)));
   boards.project.rows = projects;
   boards.consultation.rows = (data.consultations || []).map(row => ({ ...row, searchText: fold([
     row.name, row.customer, row.contact, row.si, row.sales, row.sku, row.units, row.need, row.proposal,
