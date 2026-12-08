@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SIP Phone 报价 · Yealink</title><link rel="stylesheet" href="./service-devis.css?v=20261207-sip-v1"><link rel="stylesheet" href="./sip.css?v=20261207-sip-v4"></head>
-<body><header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>SIP Phone Devis</span></a><div style="display:flex;gap:12px;align-items:center"><a class="back" href="/">返回 SI 看板</a><button id="sipLogout" type="button">退出登录</button></div></div></header>
+<body><header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>SIP Phone Devis</span></a><div style="display:flex;gap:12px;align-items:center"><a class="back" href="/">返回 SI 看板</a><a class="back" id="devisLogLink" href="./log.html" hidden>Log</a><button id="sipLogout" type="button">退出登录</button></div></div></header>
 <p id="sipAccessError" class="status error" hidden style="max-width:900px;margin:30px auto"></p>
 <main class="wrap" hidden>
 <section class="hero"><span class="eyebrow">Yealink France · SIP quoting</span><h1>SIP Phone 报价</h1><p>产品和 AMS 服务按型号及年限匹配。系统生成的价格和公式需要导出前核对。</p></section>
@@ -21,4 +21,4 @@
 <div class="field"><label for="sipDevisFile">上传已有 SIP Devis Excel（cotation 工作表）</label><input id="sipDevisFile" type="file" accept=".xlsx"></div><div id="sipEditStatus" class="status" role="status"></div>
 <h3>产品 <input id="sipEditProductSearch" type="search" placeholder="搜索已添加产品"></h3><div class="actions"><input id="sipEditProductSku" type="search" list="sipProducts" placeholder="搜索产品型号或 PN"><input id="sipEditProductQty" type="number" min="1" value="1" aria-label="新增产品数量"><button id="sipEditAddProduct" type="button">＋ 添加产品</button></div><div class="tablebox"><table><thead><tr><th>操作</th><th>型号</th><th>PN</th><th>数量</th><th>YL Support $</th><th>Itancia Margin (%)</th></tr></thead><tbody id="sipEditProducts"></tbody></table></div>
 <h3>服务 <input id="sipEditServiceSearch" type="search" placeholder="搜索已添加服务"></h3><div class="actions"><input id="sipEditServiceSku" type="search" list="sipServices" placeholder="搜索 AMS SKU 或 PN"><datalist id="sipServices"></datalist><input id="sipEditServiceQty" type="number" min="1" value="1" aria-label="新增服务数量"><button id="sipEditAddService" type="button">＋ 添加服务</button></div><div class="tablebox"><table><thead><tr><th>操作</th><th>服务 SKU</th><th>PN</th><th>数量</th></tr></thead><tbody id="sipEditServices"></tbody></table></div><div class="actions"><button id="sipEditExport" class="export" type="button">导出新 Devis</button></div></div>
-</section></main><script src="./sip.js?v=20261208-usage-v1" defer></script></body></html>
+</section></main><script src="./sip.js?v=20261208-log-page-v1" defer></script></body></html>
