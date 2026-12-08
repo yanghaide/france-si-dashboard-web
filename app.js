@@ -1002,7 +1002,8 @@ function recordDetails(kind, row) {
         facts.push(fact(label, value));
       }
     }
-    return (facts.length ? section(title, '<dl class="project-facts">' + facts.join('') + '</dl>',
+    return (facts.length || (si && title === '客户档案') ? section(title,
+      facts.length ? '<dl class="project-facts">' + facts.join('') + '</dl>' : '<p class="missing">暂无客户档案。</p>',
       editRecordLink(kind, row, '编辑', group[0][0])) : '') + lists.join('');
   };
   const recent = si ? section('最近进展',
