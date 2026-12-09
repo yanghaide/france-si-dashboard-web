@@ -86,8 +86,13 @@ $("uploadPriceBtn").addEventListener("click",async()=>{
  const amsRows=ams?readPriceSheet(ams,"AMS"):[],primeRows=prime?readPriceSheet(prime,"PrimeCare"):[],productRows=priceSheet?readProductPriceSheet(priceSheet):[];
  if(amsSheet&&!amsRows.length)throw new Error("检测到 AMS 工作表，但未读取到 AMS SKU。请检查 Name of AMS、FOB(USD)、年限和价格列，价格表未保存。");
  const rows=[...amsRows,...primeRows,...productRows];if(!rows.length)throw new Error("价格表没有有效产品或服务 SKU，请检查产品名称中的年限和价格列。");
- priceStatus(`已读取产品 ${productRows.length} 项、AMS ${amsRows.length} 项、PrimeCare ${primeRows.length} 项，正在保存到数据库…`);
- await ownerRequest("POST",{filename:f.name,rows});await refreshPricing();$("priceFile").value="";priceStatus("已保存到数据库："+f.name+`（产品 ${productRows.length} 项、AMS ${amsRows.length} 项、PrimeCare ${primeRows.length} 项）`)
+ const variants={certified:productRows.filter(x=>x.variant==="certified").length,nonCertified:productRows.filter(x=>x.variant==="non-certified").length};
+ const seen=new Map(),ambiguous=[];
+ for(const item of productRows){const key=item.sku.toLowerCase()+"|"+item.pn.toLowerCase(),prior=seen.get(key)||[];if(prior.some(x=>x.variant===item.variant&&x.smrp!==item.smrp))ambiguous.push(item.sku);prior.push(item);seen.set(key,prior)}
+ if(ambiguous.length)throw new Error("同型号有不同价格但无法区分版本："+[...new Set(ambiguous)].slice(0,8).join("、")+"。请检查 Price 工作表的 Type 列是否标明 certification / non certification，价格表未保存。");
+ const variantNote=variants.certified||variants.nonCertified?`，其中认证版 ${variants.certified} 项、非认证版 ${variants.nonCertified} 项`:"";
+ priceStatus(`已读取产品 ${productRows.length} 项${variantNote}、AMS ${amsRows.length} 项、PrimeCare ${primeRows.length} 项，正在保存到数据库…`);
+ await ownerRequest("POST",{filename:f.name,rows});await refreshPricing();$("priceFile").value="";priceStatus("已保存到数据库："+f.name+`（产品 ${productRows.length} 项${variantNote}、AMS ${amsRows.length} 项、PrimeCare ${primeRows.length} 项）`)
  }catch(e){priceStatus(e.message||String(e),true)}
  finally{button.disabled=!!$("priceName").textContent&&$("priceName").textContent!=="尚未上传价格表"}
 });
