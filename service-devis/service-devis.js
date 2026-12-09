@@ -257,7 +257,7 @@ function quoteRates(){const level=$("clientLevel").value;const client={Strategy:
 const percent=v=>Number.isFinite(v)?(v*100).toFixed(1).replace(/\.0$/,"")+"%":"";
 function quoteCells(item,service=false){const fob=Number(item.fob)||0,smrp=Number(item.smrp)||0,publicPrice=Number(item.msrp)||0,{client,project,extra}=quoteRates();const support=service?0:(project+extra)*smrp*1.14,special=fob-support;const landed=service?special/1.14:special*(Number(item.landedFactor)>0?Number(item.landedFactor):1.02)/1.14;const discount=service?0:client+project+extra,reseller=service?smrp:smrp*(1-discount);return [money(support),percent(fob?support/fob:0),money(special),money(landed),percent(service?(reseller?(reseller-landed)/reseller:0):(Number(item.smrpMargin)||0)+.05-client),service?"":percent(publicPrice?(publicPrice-reseller)/publicPrice:0),percent(discount),money(reseller)]}
 function quoteDisplayCells(item,service=false){const values=quoteCells(item,service);return [values[6],values[7],...values.slice(0,6)]}
-const productLabel=p=>p.sku+(p.variant==="certified"?"（认证版）":p.variant==="non-certified"?"（非认证版）":"");
+const productLabel=p=>p.sku+(p.variant==="certified"?"（有 ProAV Certification）":p.variant==="non-certified"?"（无 ProAV Certification）":"");
 function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
