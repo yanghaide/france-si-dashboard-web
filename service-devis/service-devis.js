@@ -158,13 +158,16 @@ function readProductPriceSheet(ws){
  const model=col("model"),pn=col("part number"),fob=+Object.keys(cols).find(n=>cols[n]==="fob")||0,smrp=+Object.keys(cols).find(n=>cols[n].includes("--smrp"))||col("smrp"),msrp=col("list price"),smrpMargin=col("smrp margin");
  if(!model||!pn||!fob||!smrp||!smrpMargin)throw new Error("Price 表缺少产品名称、PN、FOB、SMRP 或 SMRP margin。");
  const result=[];
+ const typeCol=col("type");let currentType="";
  for(let n=hr+1;n<=ws.rowCount;n++){
   const row=ws.getRow(n),name=String(cellVal(row.getCell(model))??"").trim();
+  const typeValue=typeCol?String(cellVal(row.getCell(typeCol))??"").trim():"";if(typeValue)currentType=typeValue;
+  const variant=/\bnon[\s-]*certification\b/i.test(currentType)?"non-certified":/\bcertification\b/i.test(currentType)?"certified":"";
   if(!name)continue;
   const landedFormula=formulaOf(row.getCell(11))||"";
   const factorMatch=landedFormula.match(/\$?D\$?\d+\s*\*\s*(\d+(?:\.\d+)?)\s*\//i);
   const landedFactor=factorMatch?Number(factorMatch[1]):null;
-  result.push({kind:"Product",sku:name,pn:String(cellVal(row.getCell(pn))??"").trim(),fob:num(cellVal(row.getCell(fob))),smrp:num(cellVal(row.getCell(smrp))),msrp:msrp?num(cellVal(row.getCell(msrp))):0,smrpMargin:num(cellVal(row.getCell(smrpMargin))),term:0,...(landedFactor?{landedFactor}:{})});
+  result.push({kind:"Product",sku:name,pn:String(cellVal(row.getCell(pn))??"").trim(),fob:num(cellVal(row.getCell(fob))),smrp:num(cellVal(row.getCell(smrp))),msrp:msrp?num(cellVal(row.getCell(msrp))):0,smrpMargin:num(cellVal(row.getCell(smrpMargin))),term:0,...(variant?{variant}:{}),...(landedFactor?{landedFactor}:{})});
  }
  return result;
 }
@@ -249,6 +252,7 @@ function quoteRates(){const level=$("clientLevel").value;const client={Strategy:
 const percent=v=>Number.isFinite(v)?(v*100).toFixed(1).replace(/\.0$/,"")+"%":"";
 function quoteCells(item,service=false){const fob=Number(item.fob)||0,smrp=Number(item.smrp)||0,publicPrice=Number(item.msrp)||0,{client,project,extra}=quoteRates();const support=service?0:(project+extra)*smrp*1.14,special=fob-support;const landed=service?special/1.14:special*(Number(item.landedFactor)>0?Number(item.landedFactor):1.02)/1.14;const discount=service?0:client+project+extra,reseller=service?smrp:smrp*(1-discount);return [money(support),percent(fob?support/fob:0),money(special),money(landed),percent(service?(reseller?(reseller-landed)/reseller:0):(Number(item.smrpMargin)||0)+.05-client),service?"":percent(publicPrice?(publicPrice-reseller)/publicPrice:0),percent(discount),money(reseller)]}
 function quoteDisplayCells(item,service=false){const values=quoteCells(item,service);return [values[6],values[7],...values.slice(0,6)]}
+const productLabel=p=>p.sku+(p.variant==="certified"?"（认证版）":p.variant==="non-certified"?"（非认证版）":"");
 function renderProducts(){
  const mode=$("quoteMode").value;
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
@@ -259,7 +263,7 @@ function renderProducts(){
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
  $("resultHint").textContent=mode==="service"?"服务报价会在客户 Devis 后空两行追加；Prix revendeur＝SMRP，导出保留原有工作表与公式。":"导出使用当前价格表和 Devis 模板；服务 Prix revendeur＝SMRP，计算列保留公式。";
 
- $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td class="quote-action"><button data-product-remove="${i}" type="button">删除</button></td><td><select data-product-model="${i}">${priceRows.filter(x=>x.kind==="Product").map(x=>`<option value="${escapeHtml(x.sku)}" ${x.sku===p.sku?"selected":""}>${escapeHtml(x.sku)}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td>${quoteDisplayCells(p).slice(0,2).map(v=>`<td>${v}</td>`).join("")}<td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td>${quoteDisplayCells(p).slice(2).map(v=>`<td>${v}</td>`).join("")}</tr>`).join("");
+ $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td class="quote-action"><button data-product-remove="${i}" type="button">删除</button></td><td><select data-product-model="${i}">${priceRows.map((x,index)=>({x,index})).filter(({x})=>x.kind==="Product").map(({x,index})=>`<option value="${index}" ${x.sku===p.sku&&x.pn===p.pn&&x.variant===p.variant&&x.smrp===p.smrp?"selected":""}>${escapeHtml(productLabel(x))}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td>${quoteDisplayCells(p).slice(0,2).map(v=>`<td>${v}</td>`).join("")}<td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td>${quoteDisplayCells(p).slice(2).map(v=>`<td>${v}</td>`).join("")}</tr>`).join("");
  $("exportBtn").disabled=mode==="product"?!selectedProducts.length:mode==="both"?!selectedProducts.length&&!matches.length:!matches.length;
 }
 ["clientLevel","roomCount","extraDiscount"].forEach(id=>$(id).addEventListener("input",()=>{renderProducts();if(matches.length)refreshResult()}));
@@ -271,13 +275,13 @@ function productCandidates(){
  const query=$("productSearch").value.trim().toLowerCase();
  if(!query)return [];
  const terms=query.split(/\s+/).filter(Boolean);
- return priceRows.filter(x=>x.kind==="Product"&&terms.every(term=>(x.sku+" "+(x.pn||"")).toLowerCase().includes(term))).slice(0,12);
+ return priceRows.filter(x=>x.kind==="Product"&&terms.every(term=>(productLabel(x)+" "+(x.pn||"")).toLowerCase().includes(term))).slice(0,12);
 }
 function showProductOptions(){
  const items=productCandidates(),panel=$("productOptions"),query=$("productSearch").value.trim();
  activeProductIndex=Math.min(activeProductIndex,Math.max(0,items.length-1));
  panel.hidden=!query||!items.length;$("productSearch").setAttribute("aria-expanded",String(!panel.hidden));
- panel.innerHTML=items.map((x,i)=>`<button type="button" class="product-option ${i===activeProductIndex?"active":""}" role="option" aria-selected="${i===activeProductIndex}" data-product-option="${i}"><span>${escapeHtml(x.sku)}</span><small>PN: ${escapeHtml(String(x.pn||""))}</small></button>`).join("");
+ panel.innerHTML=items.map((x,i)=>`<button type="button" class="product-option ${i===activeProductIndex?"active":""}" role="option" aria-selected="${i===activeProductIndex}" data-product-option="${i}"><span>${escapeHtml(productLabel(x))}</span><small>PN: ${escapeHtml(String(x.pn||""))} · SMRP: ${money(x.smrp)}</small></button>`).join("");
 }
 function addSearchedProduct(item){
  if(!item){status("未找到匹配产品，请输入型号或 PN 后从列表选择。",true);return;}
@@ -290,7 +294,7 @@ $("productSearch").addEventListener("keydown",event=>{
   activeProductIndex=(activeProductIndex+(event.key==="ArrowDown"?1:-1)+items.length)%items.length;showProductOptions();
  }else if(event.key==="Enter"){
   event.preventDefault();const items=productCandidates();
-  const exact=items.find(x=>x.sku.toLowerCase()===$("productSearch").value.trim().toLowerCase()||String(x.pn||"").toLowerCase()===$("productSearch").value.trim().toLowerCase());
+  const exact=items.find(x=>productLabel(x).toLowerCase()===$("productSearch").value.trim().toLowerCase()||x.sku.toLowerCase()===$("productSearch").value.trim().toLowerCase()||String(x.pn||"").toLowerCase()===$("productSearch").value.trim().toLowerCase());
   addSearchedProduct(exact||items[activeProductIndex]);
  }else if(event.key==="Escape"){$("productOptions").hidden=true;$("productSearch").setAttribute("aria-expanded","false")}
 });
@@ -300,7 +304,7 @@ $("productOptions").addEventListener("click",event=>{const button=event.target.c
 document.addEventListener("click",event=>{if(!event.target.closest(".product-search-wrap")){$("productOptions").hidden=true;$("productSearch").setAttribute("aria-expanded","false")}});
 $("productBody").addEventListener("change",e=>{
  const i=+(e.target.dataset.productModel??e.target.dataset.productQty);
- if(e.target.dataset.productModel!==undefined){const p=priceRows.find(x=>x.kind==="Product"&&x.sku===e.target.value);if(p)selectedProducts[i]={...p,qty:selectedProducts[i].qty};}
+ if(e.target.dataset.productModel!==undefined){const p=priceRows[Number(e.target.value)];if(p)selectedProducts[i]={...p,qty:selectedProducts[i].qty};}
  if(e.target.dataset.productQty!==undefined)selectedProducts[i].qty=Math.max(1,Math.floor(Number(e.target.value)||1));
  resetCombinedMatches();renderProducts();
 });
@@ -562,7 +566,7 @@ async function buildWorkbookByXml(){
    const r=rowNum(originalRow);if(r<=headerNum)continue;
    const model=String(cellVal(sourceWs.getRow(r).getCell(cols.model))||"").trim();
    const pn=cols.pn?String(cellVal(sourceWs.getRow(r).getCell(cols.pn))||"").trim():"";
-   const product=priceRows.find(x=>x.kind==="Product"&&norm(x.sku)===norm(model)&&(!pn||String(x.pn).trim()===pn));
+   const product=priceRows.find(x=>x.kind==="Product"&&(norm(productLabel(x))===norm(model)||!x.variant&&norm(x.sku)===norm(model))&&(!pn||String(x.pn).trim()===pn));
    if(!product)continue;
    if(cols.landed && Number(product.landedFactor)>0){
     const ref=colLetter(cols.landed)+r;
@@ -786,7 +790,7 @@ async function buildNewQuoteWorkbook(){
    row.height=template.height;
    for(let c=1;c<=14;c++)copyCellStyle(template.getCell(c),row.getCell(c));
   }
-  row.getCell(1).value=item.sku;row.getCell(2).value=item.pn;
+  row.getCell(1).value=item.service?item.sku:productLabel(item);row.getCell(2).value=item.pn;
   row.getCell(3).value=Math.max(1,Math.floor(Number(item.qty)||1));
   row.getCell(4).value=fob;row.getCell(5).value=smrp;row.getCell(6).value=msrp;
   const put=(col,formula,result)=>row.getCell(col).value={formula:formula.replace(/^=/,""),result:Number.isFinite(result)?result:0};
@@ -873,7 +877,7 @@ function editorRender(){
 for(const type of ["Product","Service"])$("editor"+type+"Search").addEventListener("input",editorRender);
 function editorRefreshSkuOptions(){
  for(const [type,id] of [["Product","editorProductOptions"],["Service","editorServiceOptions"]])
-  $(id).innerHTML=editorCatalog(type).map(x=>'<option value="'+escapeHtml(x.sku)+'"></option>').join("");
+  $(id).innerHTML=editorCatalog(type).map(x=>'<option value="'+escapeHtml(type==="Product"?productLabel(x):x.sku)+'"></option>').join("");
 }
 $("editorToggleBtn").addEventListener("click",()=>setEditorMode(true));
 $("editorFile").addEventListener("change",async()=>{
@@ -912,11 +916,11 @@ $("editorWorkspace").addEventListener("click",event=>{
   if(!sku)throw new Error("请输入"+(type==="Product"?"产品型号":"服务 SKU")+"。");
   if(!Number.isSafeInteger(qty)||qty<1)throw new Error("数量必须为大于 0 的整数。");
   const catalog=editorCatalog(type),needle=sku.toLowerCase();
-  const found=catalog.find(x=>x.sku.toLowerCase()===needle||String(x.pn||"").toLowerCase()===needle)
+  const found=catalog.find(x=>(type==="Product"?productLabel(x):x.sku).toLowerCase()===needle)||catalog.find(x=>x.sku.toLowerCase()===needle||String(x.pn||"").toLowerCase()===needle)
    ||catalog.find(x=>x.sku.toLowerCase().includes(needle)||String(x.pn||"").toLowerCase().includes(needle));
   if(!found)throw new Error("当前价格表中没有找到该 SKU，请核对名称或先更新价格表。");
-  editorItems.push({id:editorNextId++,sourceRow:null,type,model:found.sku,pn:found.pn||"",qty,deleted:false,catalog:found});
-  $("editor"+type+"Sku").value="";$("editor"+type+"Qty").value="1";editorRender();editorMessage("已添加："+found.sku);
+  editorItems.push({id:editorNextId++,sourceRow:null,type,model:type==="Product"?productLabel(found):found.sku,pn:found.pn||"",qty,deleted:false,catalog:found});
+  $("editor"+type+"Sku").value="";$("editor"+type+"Qty").value="1";editorRender();editorMessage("已添加："+(type==="Product"?productLabel(found):found.sku));
  }catch(error){editorMessage(error.message||String(error),true)}
 });
 $("editorWorkspace").addEventListener("change",event=>{
