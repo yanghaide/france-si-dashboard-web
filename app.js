@@ -1903,9 +1903,7 @@ function labelled(label, control, wide = false) {
 
 function input(key, value, type = 'text', attributes = '') {
   if (type === 'date') {
-    const current = /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : '';
-    return '<span class="date-entry"><input type="text" name="' + key + '" data-date-entry inputmode="numeric" maxlength="10" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="YYYY-MM-DD" value="' + esc(value) + '" ' + attributes +
-      '><input type="date" data-date-picker value="' + esc(current) + '" aria-label="从日历选择日期"></span>';
+    return '<input type="text" name="' + key + '" data-date-entry inputmode="numeric" maxlength="10" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="YYYY-MM-DD" value="' + esc(value) + '" ' + attributes + '>';
   }
   const maxlength = ['text', 'url'].includes(type) ? ' maxlength="8000"' : '';
   return '<input type="' + type + '" name="' + key + '" value="' + esc(value) + '"' + maxlength + ' ' + attributes + '>';
@@ -2183,14 +2181,6 @@ document.addEventListener('input', event => {
   const valid = !date || (/^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) &&
     new Date(date).toISOString().slice(0, 10) === date);
   field.setCustomValidity(valid ? '' : '请输入有效日期（YYYY-MM-DD）');
-  field.parentElement.querySelector('[data-date-picker]').value = valid && date ? date : '';
-});
-document.addEventListener('change', event => {
-  const picker = event.target;
-  if (!picker.matches?.('[data-date-picker]')) return;
-  const field = picker.parentElement.querySelector('[data-date-entry]');
-  field.value = picker.value;
-  field.dispatchEvent(new Event('input', { bubbles: true }));
 });
 form.addEventListener('submit', saveEditor);
 form.addEventListener('click', handleRepeat);
