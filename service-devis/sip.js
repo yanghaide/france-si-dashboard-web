@@ -36,7 +36,7 @@ function parsePrice(ws){
 function parseAms(ws){
  if(norm(value(ws.getRow(3).getCell(1)))!=="MODEL")throw new Error("AMS 工作表缺少 MODEL 表头");
  const rows=[];for(let r=4;r<=Math.min(ws.rowCount,500);r++){const row=ws.getRow(r),base=String(value(row.getCell(1))||"").trim();if(!/^AMS-/i.test(base))continue;
- for(let term=1;term<=3;term++){const pn=String(value(row.getCell(1+term))||"").trim(),fob=number(value(row.getCell(10+term))),list=number(value(row.getCell(4+term))),suggested=number(value(row.getCell(7+term)));if(!pn||!fob||!suggested)continue;rows.push({kind:"SIPAMS",sku:base+"-"+term+"Year",model:base.replace(/^AMS-/i,""),pn,fob,smrp:list||suggested,msrp:suggested,reseller:suggested,term})}
+ for(let term=1;term<=3;term++){const pn=String(value(row.getCell(1+term))||"").trim(),fob=number(value(row.getCell(10+term))),list=number(value(row.getCell(4+term))),suggested=number(value(row.getCell(7+term)));if(!pn||!fob||!suggested)continue;rows.push({kind:"SIPAMS",sku:base+"-"+term+"Year",model:base.replace(/^AMS-/i,""),pn,fob,smrp:suggested,msrp:suggested,reseller:suggested,term})}
  }return rows
 }
 function productFor(text){const n=norm(text);return state.priceProducts.find(x=>norm(x.sku)===n||norm(x.pn)===n)}
@@ -50,7 +50,7 @@ function render(){
  if(!el("sipProductRows"))return;
  const term=Number(el("sipTerm").value),r=rate();
  el("sipProductRows").innerHTML=state.products.map((p,i)=>{const q=quoteProduct(p,r);return '<tr><td><button data-remove-product="'+i+'">删除</button></td><td>'+safe(p.sku)+'</td><td>'+safe(p.pn)+'</td><td><input data-product-qty="'+i+'" type="number" min="1" value="'+p.qty+'"></td><td>'+money(p.fob)+'</td><td>'+money(p.smrp)+'</td><td>'+money(q.supportPct*100)+'%</td><td><input data-support="'+i+'" type="number" step="0.01" value="'+p.support+'"></td><td>'+money(q.special)+'</td><td>'+money(q.landing)+'</td><td><input data-margin="'+i+'" type="number" min="0" max="99" step="0.1" value="'+(p.margin*100)+'"></td><td>'+money(q.discount*100)+'%</td><td>'+money(q.reseller)+'</td></tr>'}).join("");
- el("sipServiceRows").innerHTML=state.products.map((p,i)=>{const x=p.noService?null:serviceFor(p,p.term||term);return p.noService?'<tr><td><button data-restore-service="'+i+'">恢复</button></td><td colspan="7">'+safe(p.sku)+' 的 AMS 已移除</td></tr>':x?'<tr><td><button data-remove-service="'+i+'">删除</button></td><td>'+safe(x.sku)+'</td><td>'+safe(x.pn)+'</td><td><select data-service-term="'+i+'">'+[1,2,3].map(t=>'<option value="'+t+'"'+(t===x.term?' selected':'')+'>'+t+' 年</option>').join("")+'</select></td><td>'+p.qty+'</td><td>'+money(x.fob)+'</td><td>'+money(x.reseller)+'</td><td>'+money(x.smrp)+'</td></tr>':'<tr><td>—</td><td colspan="7">'+safe(p.sku)+' 未找到 '+(p.term||term)+' 年 AMS，请核对或在编辑模式手动添加</td></tr>'}).join("");
+ el("sipServiceRows").innerHTML=state.products.map((p,i)=>{const x=p.noService?null:serviceFor(p,p.term||term);return p.noService?'<tr><td><button data-restore-service="'+i+'">恢复</button></td><td colspan="7">'+safe(p.sku)+' 的 AMS 已移除</td></tr>':x?'<tr><td><button data-remove-service="'+i+'">删除</button></td><td>'+safe(x.sku)+'</td><td>'+safe(x.pn)+'</td><td><select data-service-term="'+i+'">'+[1,2,3].map(t=>'<option value="'+t+'"'+(t===x.term?' selected':'')+'>'+t+' 年</option>').join("")+'</select></td><td>'+p.qty+'</td><td>'+money(x.fob)+'</td><td>'+money(number(x.reseller)/r)+'</td><td>'+money(number(x.reseller)/r)+'</td></tr>':'<tr><td>—</td><td colspan="7">'+safe(p.sku)+' 未找到 '+(p.term||term)+' 年 AMS，请核对或在编辑模式手动添加</td></tr>'}).join("");
 }
 function dateName(){const p=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=t=>p.find(x=>x.type===t).value;return v("year")+v("month")+v("day")}
 function download(buffer,name){const blob=new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -65,7 +65,7 @@ function fillProduct(row,p,exchange){
  row.getCell(12).value={formula:"IFERROR(I"+n+"/(1-J"+n+"),0)",result:q.reseller}
 }
 function fillService(row,x,qty,exchange){
- const n=row.number,reseller=number(x.reseller),landed=number(x.fob)/exchange,list=number(x.smrp);
+ const n=row.number,reseller=number(x.reseller)/exchange,landed=number(x.fob)/exchange,list=reseller;
  row.getCell(1).value=x.sku;row.getCell(2).value=x.pn;row.getCell(3).value=Number(qty);
  row.getCell(4).value=number(x.fob);row.getCell(5).value=list;row.getCell(6).value=0;row.getCell(7).value=0;
  row.getCell(8).value={formula:"D"+n+"-G"+n,result:number(x.fob)};
