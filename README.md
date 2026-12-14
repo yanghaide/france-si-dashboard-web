@@ -23,3 +23,7 @@ This repository contains the browser interface. Business data is stored in Supab
 - 详情与编辑侧栏、KPI、Upsell 卡片延续相同的边框、圆角和表单焦点样式。
 - 本次仅调整 index.html 展示标记及 app.css，不修改业务 JavaScript、Auth、数据模型、编辑保存或删除权限。
 - 样式变更更新首页 CSS 版本参数，避免浏览器长期使用旧样式。手机端不能隐藏功能入口或使整页横向溢出。
+
+## 可分配的访问权限
+
+权限管理只提供「Devis 生成器」和「完整看板」两项，可组合或清空以暂停访问。不再提供独立 Upsell 权限，后台也拒绝新增该角色；Upsell 功能继续包含在完整看板中。
