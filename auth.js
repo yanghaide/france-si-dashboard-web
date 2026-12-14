@@ -110,6 +110,7 @@ export async function ready() {
     }
     document.getElementById('devis-link')?.toggleAttribute('hidden', !(permission.roles || []).some(role => role === 'full' || role === 'devis'));
     document.getElementById('access-link')?.toggleAttribute('hidden', !canDeleteRecords);
+    document.getElementById('traffic-link')?.toggleAttribute('hidden', !canDeleteRecords);
     showDashboard();
   };
 
