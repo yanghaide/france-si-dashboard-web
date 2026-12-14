@@ -6,6 +6,8 @@ This repository contains the browser interface. Business data is stored in Supab
 
 ## 网站流量与点击
 
-看板顶部工具栏提供「网站流量与点击」入口，在 Devis 生成器之前，仅负责人登录后显示。链接到同域的 https://yanghai-si.pages.dev/website-analytics.html 并在新标签页打开，直接复用 SI 看板已有登录状态。刷新令牌使用与主看板相同的浏览器锁，避免重复刷新；不通过 URL、跨域消息或新窗口传递令牌。流量后台仍验证负责人身份。
+看板顶部工具栏在「Devis 生成器」前提供「网站流量与点击」入口，仅负责人登录看板后显示。打开 https://yanghai-si.pages.dev/website-analytics.html 。
 
-流量页源码为 `website-analytics.html` 和 `website-analytics.js`。前者的返回按钮只返回主看板，不退出 SI 账号；主看板退出登录后，已打开的流量页也会停止显示数据。维护时与资源中心仓库的 `assets/analytics-dashboard.js` 同步。
+按用户最新要求，统计页自身无需登录，任何知道地址的人均可读取汇总数据。入口隐藏不构成访问控制。SI 主看板及业务数据的登录和权限不变。
+
+统计页源码为 `website-analytics.html` 和 `website-analytics.js`，与资源中心仓库的 `assets/analytics-dashboard.js` 同步。统计页不读取、刷新、复制或退出 SI 账号；返回按钮只返回看板。数据来自独立汇总表，不公开 SI 业务表。
