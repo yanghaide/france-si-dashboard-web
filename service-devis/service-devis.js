@@ -144,7 +144,7 @@ function readDevisProducts(ws,header){
   if(model!==null&&model!==undefined&&String(model).trim()!==""){
    devisDataRows.push(r);
    if(isServiceSku(model)){if(!serviceTemplateRow)serviceTemplateRow=r;continue;}
-   list.push({sourceRow:r,model:String(model).trim(),pn:String(pn??"").trim(),qty:Math.max(1,Math.floor(cols.qty?num(mergedValue(ws,r,cols.qty))||1:1))});
+   list.push({sourceRow:r,model:String(model).replace(/\s*[（(](?:[有无]\s*ProAV Certification|(?:Not )?ProAV Certified)[）)]$/i,"").trim(),pn:String(pn??"").trim(),qty:Math.max(1,Math.floor(cols.qty?num(mergedValue(ws,r,cols.qty))||1:1))});
   }
  }
  return list;
@@ -266,6 +266,22 @@ $("devisFile").addEventListener("change",()=>{
  devisWb=null;devisFileBuffer=null;currentDevisName="";devisHeaderRow=0;
  clearMatches();renderProducts();status("");
 });
+function exportModelLabel(model){
+ return String(model).replace(/\s*[（(]\s*([有无])\s*ProAV\s*Certification\s*[）)]/gi,
+  (_,flag)=>flag==="有"?" (ProAV Certified)":" (Not ProAV Certified)");
+}
+function translateProductLabels(doc,rows,ws,header,column){
+ for(const row of rows){
+  const n=Number(row.getAttribute("r"));
+  if(n<=header)continue;
+  const original=cellVal(ws.getRow(n).getCell(column));
+  if(typeof original!=="string"||original===exportModelLabel(original))continue;
+  const cell=childrenNS(row,"c").find(c=>c.getAttribute("r")===colLetter(column)+n);
+  if(!cell||directChild(cell,"f"))continue;
+  editorSetXmlCell(doc,row,column,exportModelLabel(original),"inlineStr");
+  childrenNS(row,"c").sort((a,b)=>columnNumberFromLetters(colLetterFromRef(a.getAttribute("r")))-columnNumberFromLetters(colLetterFromRef(b.getAttribute("r")))).forEach(c=>row.appendChild(c));
+ }
+}
 function renderProducts(){
  const mode=$("quoteMode").value;
  if(mode!==previousMode){clearMatches();previousMode=mode}
@@ -777,6 +793,7 @@ async function buildWorkbookByXml(){
  const calc=childrenNS(workbookDoc,"calcPr")[0]||workbookDoc.createElementNS(ns,"calcPr");
  calc.setAttribute("fullCalcOnLoad","1");calc.setAttribute("forceFullCalc","1");calc.setAttribute("calcMode","auto");
  if(!calc.parentNode)workbookDoc.documentElement.appendChild(calc);
+ translateProductLabels(devisDoc,dRows,sourceWs,headerNum,cols.model);
  await editorResetChain(zip,workbookDoc,relsDoc);
  zip.file(devisPath,xtext(devisDoc));
  zip.file(workbookPath,xtext(workbookDoc));
@@ -815,7 +832,7 @@ async function buildNewQuoteWorkbook(){
    row.height=template.height;
    for(let c=1;c<=14;c++)copyCellStyle(template.getCell(c),row.getCell(c));
   }
-  row.getCell(1).value=item.service?item.sku:productLabel(item);row.getCell(2).value=item.pn;
+  row.getCell(1).value=item.service?item.sku:exportModelLabel(productLabel(item));row.getCell(2).value=item.pn;
   row.getCell(3).value=Math.max(1,Math.floor(Number(item.qty)||1));
   row.getCell(4).value=fob;row.getCell(5).value=smrp;row.getCell(6).value=msrp;
   const put=(col,formula,result)=>row.getCell(col).value={formula:formula.replace(/^=/,""),result:Number.isFinite(result)?result:0};
@@ -1092,6 +1109,7 @@ async function editorBuildWorkbook(){
   const count=childrenNS(list,"dataValidation").length;
   if(count)list.setAttribute("count",count);else list.remove();
  }
+ translateProductLabels(sheetDoc,rows,getSheet(editorWb,"Devis"),editorHeader,cols.model);
  const packed=original.filter(x=>!x.deleted);
  for(const item of original.filter(x=>x.deleted))rowByNum.get(item.sourceRow)?.remove();
  for(const item of original.filter(x=>!x.deleted&&x.qty!==x.originalQty)){
@@ -1122,7 +1140,7 @@ async function editorBuildWorkbook(){
   const p=item.catalog||priceRows.find(x=>x.sku===item.model);
   if(!p||![p.fob,p.smrp,p.msrp].every(v=>Number.isFinite(Number(v))&&Number(v)>0))throw new Error("新增项目价格缺失："+item.model);
   if(item.type==="Product"&&cols.margin&&!Number.isFinite(p.smrpMargin))throw new Error("缺少 SMRP margin："+item.model);
-  editorSetXmlCell(sheetDoc,row,cols.model,item.model,"inlineStr");
+  editorSetXmlCell(sheetDoc,row,cols.model,exportModelLabel(item.model),"inlineStr");
   editorSetXmlCell(sheetDoc,row,cols.pn,item.pn||p.pn||"","inlineStr");
   editorSetXmlCell(sheetDoc,row,cols.qty,item.qty);
   if(cols.fob)editorSetXmlCell(sheetDoc,row,cols.fob,Number(p.fob)||0);
