@@ -1,14 +1,24 @@
-# France SI dashboard
+# 法国 SI 推进看板 · 前端
 
-Web interface for a private SI, project, consultation and KPI dashboard. Sign in with an authorized email to access the data.
+[打开看板](https://yanghai-si.pages.dev/) · [Devis 使用与维护说明](service-devis/README.md) · [资源中心](https://yealinkfr.pages.dev/)
 
-This repository contains the browser interface. Business data is stored in Supabase and protected by authentication and database access policies.
+本仓库维护线上界面。SI、项目、方案咨询、待办、归档、KPI 和 Upsell 数据经登录授权后读取，持久化在 Supabase。前端入口的显示状态不能替代服务端权限校验。
+
+## 页面与维护位置
+
+| 文件 | 职责 |
+| --- | --- |
+| [index.html](index.html)、[app.css](app.css) | 顶栏、导航、筛选、列表、侧栏及移动端布局 |
+| [app.js](app.js) | 业务交互、数据加载与保存 |
+| [auth.js](auth.js) | 登录会话、访问范围、工具入口可见性及授权请求 |
+| [service-devis/](service-devis/README.md) | MS、SIP Phone、编辑已有报价与操作日志 |
+| [website-analytics.html](website-analytics.html)、[website-analytics.js](website-analytics.js) | 资源中心流量与点击汇总 |
 
 ## 网站流量与点击
 
 看板顶部工具栏在「Devis 生成器」前提供「网站流量与点击」入口，仅负责人登录看板后显示。打开 https://yanghai-si.pages.dev/website-analytics.html 。
 
-按用户最新要求，统计页自身无需登录，任何知道地址的人均可读取汇总数据。入口隐藏不构成访问控制。SI 主看板及业务数据的登录和权限不变。
+统计页自身无需登录，任何知道地址的人均可读取汇总数据。入口隐藏不构成访问控制。SI 主看板及业务数据的登录和权限不变。
 
 统计页源码为 `website-analytics.html` 和 `website-analytics.js`，与资源中心仓库的 `assets/analytics-dashboard.js` 同步。统计页不读取、刷新、复制或退出 SI 账号；返回按钮只返回看板。数据来自独立汇总表，不公开 SI 业务表。
 
@@ -21,9 +31,15 @@ This repository contains the browser interface. Business data is stored in Supab
 - 客户分类与年度潜力筛选分层展示；搜索、排序及条件筛选保持现有 DOM ID 和交互。
 - 列表突出客户名称、合作状态、最近进展和待办。手机端保留客户/项目卡片布局；Upsell 宽表在独立容器内横向滚动。
 - 详情与编辑侧栏、KPI、Upsell 卡片延续相同的边框、圆角和表单焦点样式。
-- 本次仅调整 index.html 展示标记及 app.css，不修改业务 JavaScript、Auth、数据模型、编辑保存或删除权限。
 - 样式变更更新首页 CSS 版本参数，避免浏览器长期使用旧样式。手机端不能隐藏功能入口或使整页横向溢出。
 
 ## 可分配的访问权限
 
 权限管理只提供「Devis 生成器」和「完整看板」两项，可组合或清空以暂停访问。不再提供独立 Upsell 权限，后台也拒绝新增该角色；Upsell 功能继续包含在完整看板中。
+
+## 更新与验证
+
+1. 先比较当前发布仓库与待同步文件。合并看板源码生成的文件时保留登录、流量入口、报价目录和线上独有改动。不要提交客户数据、内部价格表或服务端密钥。
+2. 在测试记录上检查客户筛选、手输日期、编辑保存、待办、归档查看和项目关联。新增 Upsell 跟进并刷新，核对产品、项目和历史记录。
+3. 分别验证完整看板、仅 Devis 和暂停访问的账号。仅 Devis 账号应进入报价工具。核对负责人专属入口及退出行为，检查手机端的导航与表格滚动。
+4. 更新受影响的静态资源版本参数。发布后从线上地址检查变更，涉及报价时按 [Devis 检查清单](service-devis/README.md) 验证。文档更新无需改动业务数据或权限。
