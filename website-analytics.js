@@ -1,7 +1,7 @@
 "use strict";
 const BASE="https://vaqkfjkgyzuvamkfwdzn.supabase.co",KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZhcWtmamtneXp1dmFta2Z3ZHpuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzODgyMjQsImV4cCI6MjExMDk2NDIyNH0.B2hjFEfzreHz9FTw3rk_T-aFT9gDcgkV1yi6Yhc2Wog",ENDPOINT=BASE+"/functions/v1/portal-analytics";
 const $=id=>document.getElementById(id),fmt=n=>Number(n||0).toLocaleString("zh-CN");
-const names={"/":"首页","/vc":"VC","/casque":"Casque","/esg":"ESG","/security":"Sécurité","/annonces":"Annonces","/search":"搜索页","/casque-comparatif":"耳机交互对比","/casque-guide-brand":"耳机品牌介绍","/casque-guide-solution-fr":"耳机方案指南","/casque-guide":"耳机选型指南","/vc-guide-selection":"VC 选型指南"};
+const names={"/":"首页","/vc":"VC","/casque":"Casque","/esg":"ESG","/security":"Sécurité","/annonces":"Annonces","/search":"搜索页","/casque-comparatif":"耳机交互对比","/casque-guide-brand":"耳机品牌介绍","/casque-guide-solution-fr":"耳机方案指南","/casque-guide":"耳机选型指南","/vc-guide-selection":"VC 选型指南","/vc-cases":"VC 客户案例","/vc-bonduelle":"Bonduelle","/vc-bls":"BLS","/vc-rts":"RTS","/vc-siemens-energy":"Siemens Energy","/vc-autotrader":"Autotrader","/vc-harrow-council":"Harrow Council","/vc-exeter":"University of Exeter Students’ Guild","/vc-sofigate":"Sofigate","/vc-mekonomen":"Mekonomen","/vc-melbourne-polytechnic":"Melbourne Polytechnic","/vc-st-john-victoria":"St John Ambulance Victoria"};
 const kinds={link:"页面 / 链接",pdf:"PDF 下载",ppt:"PPT",guide:"指南",tool:"官方工具",feedback:"反馈",interaction:"操作"};
 
 let report=null,generation=0;
@@ -11,11 +11,19 @@ function td(tr,text,tag="td"){const el=document.createElement(tag);el.textConten
 function rows(id,data,fn,colspan){const body=$(id);body.replaceChildren();if(!data.length){const tr=document.createElement("tr"),cell=td(tr,"暂无数据");cell.colSpan=colspan;cell.className="empty";body.append(tr);return;}for(const row of data){const tr=document.createElement("tr");fn(tr,row);body.append(tr);}}
 function drawTrend(data,days){
  const svg=$("trend");svg.replaceChildren();$("trend-empty").hidden=data.length>0;
- const points=[];const now=new Date(Date.now()+8*3600000);for(let i=days-1;i>=0;i--){const date=new Date(now);date.setUTCDate(date.getUTCDate()-i);const day=date.toISOString().slice(0,10);const row=data.find(x=>x.day===day);points.push({day,views:Number(row?.views||0),clicks:Number(row?.clicks||0)});}
+ const points=[],now=new Date(Date.now()+8*3600000),today=now.toISOString().slice(0,10);
+ const start=days?new Date(Date.parse(today)-(days-1)*86400000).toISOString().slice(0,10):data[0]?.day||today;
+ const monthly=Date.parse(today)-Date.parse(start)>=120*86400000;
+ const key=d=>monthly?d.slice(0,7):d.slice(0,10);
+ const sums=new Map();
+ for(const row of data){const day=key(row.day),p=sums.get(day)||{day,views:0,clicks:0};p.views+=Number(row.views||0);p.clicks+=Number(row.clicks||0);sums.set(day,p)}
+ for(let d=new Date(monthly?start.slice(0,7)+'-01':start);d<=now;monthly?d.setUTCMonth(d.getUTCMonth()+1):d.setUTCDate(d.getUTCDate()+1)){
+ const day=key(d.toISOString());points.push(sums.get(day)||{day,views:0,clicks:0})}
+ svg.setAttribute('aria-label',monthly?'访问与点击按月趋势':'访问与点击按日趋势');
  const max=Math.max(1,...points.flatMap(p=>[p.views,p.clicks]));const NS="http://www.w3.org/2000/svg";
  const el=(tag,attrs,text)=>{const n=document.createElementNS(NS,tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;svg.append(n);return n;};
  for(let i=0;i<=4;i++){const y=15+i*42;el("line",{x1:46,x2:985,y1:y,y2:y,stroke:"#e6ede8"});el("text",{x:38,y:y+4,"text-anchor":"end",fill:"#7b8981","font-size":11},Math.round(max*(1-i/4)));}
- const width=939/points.length;points.forEach((p,i)=>{const x=46+i*width;for(const [j,key,color]of [[0,"views","#078855"],[1,"clicks","#68a9d4"]]){const height=p[key]/max*168;const rect=el("rect",{x:x+width*.13+j*width*.36,y:183-height,width:Math.max(1,width*.30),height,fill:color,rx:1});const title=document.createElementNS(NS,"title");title.textContent=p.day+" "+(key==="views"?"浏览":"点击")+": "+p[key];rect.append(title);}if(i===0||i===points.length-1||points.length<=7||i%Math.ceil(points.length/6)===0)el("text",{x:x+width/2,y:210,"text-anchor":"middle",fill:"#7b8981","font-size":11},p.day.slice(5));});
+ const width=939/points.length;points.forEach((p,i)=>{const x=46+i*width;for(const [j,key,color]of [[0,"views","#078855"],[1,"clicks","#68a9d4"]]){const height=p[key]/max*168;const rect=el("rect",{x:x+width*.13+j*width*.36,y:183-height,width:Math.max(1,width*.30),height,fill:color,rx:1});const title=document.createElementNS(NS,"title");title.textContent=p.day+" "+(key==="views"?"浏览":"点击")+": "+p[key];rect.append(title);}if(i===0||i===points.length-1||points.length<=7||i%Math.ceil(points.length/6)===0)el("text",{x:x+width/2,y:210,"text-anchor":"middle",fill:"#7b8981","font-size":11},monthly?p.day:p.day.slice(5));});
 }
 function render(data){report=data;for(const k of ["views","clicks","pdf","ppt"])$(k).textContent=fmt(data.totals[k]);drawTrend(data.daily,Number($("days").value));
  rows("content",data.content,(tr,r)=>{const cell=td(tr,""),strong=document.createElement("strong");strong.textContent=r.label||r.target||"未命名内容";cell.append(strong);if(r.target){const small=document.createElement("small");small.textContent=r.target;cell.append(small);}const type=td(tr,""),badge=document.createElement("span");badge.className="type";badge.textContent=kinds[r.kind]||r.kind;type.append(badge);td(tr,names[r.page]||r.page);td(tr,fmt(r.hits));},4);
