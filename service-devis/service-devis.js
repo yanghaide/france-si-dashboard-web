@@ -267,8 +267,8 @@ $("devisFile").addEventListener("change",()=>{
  clearMatches();renderProducts();status("");
 });
 function exportModelLabel(model){
- return String(model).replace(/\s*[（(]\s*([有无])\s*ProAV\s*Certification\s*[）)]/gi,
-  (_,flag)=>flag==="有"?" (ProAV Certified)":" (Not ProAV Certified)");
+ return String(model).replace(/\s*[（(]\s*Not\s+ProAV\s+Certified\s*[）)]/gi,"").replace(/\s*[（(]\s*([有无])\s*ProAV\s*Certification\s*[）)]/gi,
+  (_,flag)=>flag==="有"?" (ProAV Certified)":"");
 }
 function translateProductLabels(doc,rows,ws,header,column){
  for(const row of rows){
