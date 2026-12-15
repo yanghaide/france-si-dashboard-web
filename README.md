@@ -34,7 +34,7 @@
 - 默认显示「全部历史」，支持今天、最近 7、30、90 天以及按页面筛选，可导出点击明细 CSV。
 - 浏览和点击按小时汇总，按北京时间展示。跨度超过 120 天的趋势按月展示。汇总历史持续保留，限流计数器按 180 天清理。
 - PDF、PPT 数字统计的是入口点击次数。看板使用独立的资源中心汇总数据。
-- `website-analytics.js` 与 [客户资源中心的报表脚本](https://github.com/yanghaide/yealinkfr/blob/main/assets/analytics-dashboard.js) 同步维护。调整筛选、统计字段或导出时，同时检查两处；新增统计页面时同步核对两处页面选项。
+- `website-analytics.js` 与 客户资源中心仓库的 `assets/analytics-dashboard.js` 同步维护。调整筛选、统计字段或导出时，同时检查两处；新增统计页面时同步核对两处页面选项。
 
 ## 主看板界面约定
 
