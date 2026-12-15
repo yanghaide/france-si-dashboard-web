@@ -951,6 +951,103 @@ function editorSetXmlFormula(doc,row,column,formula){
  if(old)row.removeChild(old);
  row.appendChild(makeFormulaCell(doc,ref,style,formula));
 }
+let editorFrozen=0;
+function editorRecoverPrices(doc,rows,items){
+ const c=editorCols;
+ if([c.fob,c.smrp,c.msrp,c.support,c.supportPct,c.specialFob,c.landed,c.margin,c.discountPublic,c.discountSmrp,c.resellerPrice].some((v,i)=>v!==i+4))return;
+ const cells=new Map(childrenNS(doc,"c").map(el=>[el.getAttribute("r"),el]));
+ function value(ref){
+  const raw=directChild(cells.get(ref)||{},"v")?.textContent||"0";
+  return raw.endsWith("%")?parseFloat(raw)/100:Number(raw);
+ }
+ const rate=value("J1"),base=value("F2"),extra=value("F4")+value("F6");
+ if(!Number.isFinite(rate)||Math.abs(rate-1.14)>1e-9)return;
+ const groups=new Set(childrenNS(doc,"f").filter(f=>f.getAttribute("t")==="shared"&&f.textContent).map(f=>f.getAttribute("si")));
+ let verified=false;
+ for(const {sourceRow:r,type} of items){
+  const service=type==="Service",d=value("D"+r),e=value("E"+r),p=value("F"+r);
+  const g=service?0:extra*e*rate,i=d-g,j=i*(service?1:1.02)/rate,m=service?0:base+extra,n=e*(1-m);
+  const rules={H:[g/d,'G'+r+'/D'+r],I:[i,'D'+r+'-G'+r],J:[j,'I'+r+(service?'/1.14':'*1.02/$J$1')],M:[m,service?'(E'+r+'-N'+r+')/E'+r:'$F$2+$F$4+$F$6'],N:[n,service?'E'+r:'E'+r+'*(1-M'+r+')']};
+  if(service)rules.K=[(n-j)/n,'(N'+r+'-J'+r+')/N'+r];
+  else{
+   rules.G=[g,'($F$4+$F$6)*E'+r+'*$J$1'];
+   rules.L=[(p-n)/p,'(F'+r+'-N'+r+')/F'+r];
+  }
+  const keys=Object.keys(rules);
+  if(!keys.every(k=>{
+   const f=directChild(cells.get(k+r)||{},"f");
+   return f?.getAttribute("t")==="shared"&&!groups.has(f.getAttribute("si"))&&Math.abs(value(k+r)-rules[k][0])<1e-7;
+  }))continue;
+  for(const k of keys){
+   const f=directChild(cells.get(k+r),"f");
+   f.removeAttribute("t");f.removeAttribute("si");f.removeAttribute("ref");f.textContent=rules[k][1];
+  }
+  if(!service)verified=true;
+ }
+ // Older exports cloned an already cleared row. Only repair this exact pattern.
+ if(verified)for(const {sourceRow:r,type} of items){
+  if(type!=="Product"||directChild(cells.get("J"+r)||{},"f")?.textContent!=="I"+r+"*1.02/$J$1")continue;
+  const formulas={G:'($F$4+$F$6)*E'+r+'*$J$1',H:'G'+r+'/D'+r,I:'D'+r+'-G'+r,L:'(F'+r+'-N'+r+')/F'+r,M:'$F$2+$F$4+$F$6',N:'E'+r+'*(1-M'+r+')'};
+  if(!Object.keys(formulas).every(k=>cells.get(k+r)?.children.length===0))continue;
+  for(const [k,body] of Object.entries(formulas)){
+   const cell=cells.get(k+r),f=doc.createElementNS(cell.namespaceURI,"f");f.textContent=body;cell.appendChild(f);
+  }
+ }
+}
+function editorExpandShared(doc){
+ const formulas=childrenNS(doc,"f").filter(f=>f.getAttribute("t")==="shared");
+ const masters=new Map();
+ for(const f of formulas)if(f.textContent)masters.set(f.getAttribute("si"),{ref:f.parentNode.getAttribute("r"),body:f.textContent});
+ for(const f of formulas){
+  const master=masters.get(f.getAttribute("si")),cell=f.parentNode;
+  if(!master){
+   if(!directChild(cell,"v")?.textContent)throw new Error(cell.getAttribute("r")+" 缺少共享公式和计算结果，请上传未损坏的原始报价。");
+   editorFrozen++;f.remove();continue;
+  }
+  f.textContent=editorTranslate(master.body,master.ref,cell.getAttribute("r"));
+  for(const attr of ["t","ref","si"])f.removeAttribute(attr);
+ }
+}
+function editorTranslate(body,from,to){
+ const col=ref=>columnNumberFromLetters(colLetterFromRef(ref)),num=ref=>Number(ref.match(/\d+$/)[0]);
+ const dx=col(to)-col(from),dy=num(to)-num(from);
+ return body.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\]]*\]|(?<![\w.])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\w.!(])/g,
+  (all,ax,x,ay,y)=>x?(ax?ax+x:colLetter(col(x)+dx))+(ay?ay+y:Number(y)+dy):all);
+}
+function editorPack(doc,data,items){
+ const detail=new Set(items.map(x=>x.sourceRow).filter(Boolean));
+ let next=editorHeader+1,last=editorHeader;
+ for(const row of Array.from(data.children)){
+  const n=Number(row.getAttribute("r"));
+  if(n<=editorHeader)continue;
+  if(!detail.has(n)){
+   if(!["v","f","is"].some(tag=>childrenNS(row,tag).some(el=>el.textContent))){row.remove();continue}
+   next=n+1;last=n;continue;
+  }
+  last=next++;
+  if(n===last)continue;
+  row.setAttribute("r",last);
+  for(const cell of childrenNS(row,"c")){
+   const ref=cell.getAttribute("r"),target=colLetterFromRef(ref)+last;
+   const f=directChild(cell,"f");
+   if(f)f.textContent=editorTranslate(f.textContent,ref,target);
+   cell.setAttribute("r",target);
+  }
+ }
+ const dim=childrenNS(doc,"dimension")[0];
+ if(dim)dim.setAttribute("ref",dim.getAttribute("ref").replace(/\d+$/,String(last)));
+}
+async function editorResetChain(zip,wb,rels){
+ if(zip.file("xl/calcChain.xml")){
+  zip.remove("xl/calcChain.xml");
+  const path="[Content_Types].xml",types=xmlParse(await zip.file(path).async("string"));
+  for(const node of Array.from(types.documentElement.children))if(node.getAttribute("PartName")==="/xl/calcChain.xml")node.remove();
+  for(const node of Array.from(rels.documentElement.children))if(node.getAttribute("Type")?.endsWith("/calcChain"))node.remove();
+  zip.file(path,xtext(types));zip.file("xl/_rels/workbook.xml.rels",xtext(rels));
+ }
+ const calc=childrenNS(wb,"calcPr")[0];
+ if(calc){calc.setAttribute("fullCalcOnLoad","1");zip.file("xl/workbook.xml",xtext(wb))}
+}
 async function editorBuildWorkbook(){
  await loadLibrary("jszip");
  const zip=await JSZip.loadAsync(editorBuffer),workbookPath="xl/workbook.xml",relsPath="xl/_rels/workbook.xml.rels";
@@ -959,13 +1056,18 @@ async function editorBuildWorkbook(){
  const data=childrenNS(sheetDoc,"sheetData")[0];if(!data)throw new Error("Devis 工作表缺少 sheetData。");
  const rows=Array.from(data.children).filter(x=>x.localName==="row"),rowByNum=new Map(rows.map(r=>[Number(r.getAttribute("r")),r]));
  const cols=editorCols,active=editorItems.filter(x=>!x.deleted),original=editorItems.filter(x=>x.sourceRow);
- for(const item of original.filter(x=>x.deleted)){
-  const row=rowByNum.get(item.sourceRow);if(!row)continue;
-  for(const cell of Array.from(row.children).filter(x=>x.localName==="c")){
-   for(const child of Array.from(cell.children))if(["f","v","is"].includes(child.localName))cell.removeChild(child);
-   cell.removeAttribute("t");
-  }
+ editorFrozen=0;
+ editorRecoverPrices(sheetDoc,rowByNum,original);
+ const sharedCells=childrenNS(sheetDoc,"f").filter(f=>f.getAttribute("t")==="shared").map(f=>f.parentNode);
+ editorExpandShared(sheetDoc);
+ const damaged=new Set(sharedCells.filter(cell=>!directChild(cell,"f")).map(cell=>cell.getAttribute("r")));
+ for(const list of childrenNS(sheetDoc,"dataValidations")){
+  for(const rule of childrenNS(list,"dataValidation"))if(directChild(rule,"formula1")?.textContent==="#REF!")rule.remove();
+  const count=childrenNS(list,"dataValidation").length;
+  if(count)list.setAttribute("count",count);else list.remove();
  }
+ const packed=original.filter(x=>!x.deleted);
+ for(const item of original.filter(x=>x.deleted))rowByNum.get(item.sourceRow)?.remove();
  for(const item of original.filter(x=>!x.deleted&&x.qty!==x.originalQty)){
   if(!cols.qty)throw new Error("原 Devis 缺少数量列，无法修改数量。");
   const row=rowByNum.get(item.sourceRow);if(!row)throw new Error("找不到原始报价行："+item.model);
@@ -980,13 +1082,14 @@ async function editorBuildWorkbook(){
   const templateNum=editorTemplates[item.type]||editorTemplates.Product||editorTemplates.Service;
   const template=rowByNum.get(templateNum);
   if(!template)throw new Error("原 Devis 中没有可用于新增行的格式模板，无法安全添加："+item.model);
+  if(item.type==="Product"&&childrenNS(template,"c").some(cell=>damaged.has(cell.getAttribute("r"))))throw new Error("产品模板公式损坏，无法可靠计算新增产品价格，请使用原始报价。");
   const sourceNum=Number(template.getAttribute("r")),targetNum=++lastRow,row=template.cloneNode(true);
   row.setAttribute("r",String(targetNum));row.removeAttribute("hidden");
   for(const cell of Array.from(row.children).filter(x=>x.localName==="c")){
    const ref=cell.getAttribute("r"),letter=colLetterFromRef(ref);
    cell.setAttribute("r",letter+targetNum);
    for(const formula of Array.from(cell.children).filter(x=>x.localName==="f")){
-    formula.textContent=translateFormulaText(formula.textContent||"",sourceNum,targetNum);
+    formula.textContent=editorTranslate(formula.textContent||"",ref,letter+targetNum);
     for(const cached of Array.from(cell.children).filter(x=>x.localName==="v"))cell.removeChild(cached);
    }
   }
@@ -1017,9 +1120,10 @@ async function editorBuildWorkbook(){
   }
   const cells=Array.from(row.children).filter(x=>x.localName==="c");
   cells.sort((a,b)=>columnNumberFromLetters(colLetterFromRef(a.getAttribute("r")))-columnNumberFromLetters(colLetterFromRef(b.getAttribute("r"))));
-  cells.forEach(x=>row.appendChild(x));addSortedRow(data,row);
+  cells.forEach(x=>row.appendChild(x));addSortedRow(data,row);packed.push({sourceRow:targetNum});
  }
- updateDimension(sheetDoc,lastRow,colLetter(cols.lastCol));
+ editorPack(sheetDoc,data,packed);
+ await editorResetChain(zip,workbookDoc,relsDoc);
  zip.file(sheetPath,xtext(sheetDoc));
  return await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}});
 }
@@ -1031,7 +1135,7 @@ $("editorExportBtn").addEventListener("click",async()=>{
   a.href=url;a.download=editorFileName;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
   void usageEvent("export_edit");
-  editorMessage("导出完成，文件名保持为："+editorFileName+"。原工作簿其他内容未主动修改。");
+  editorMessage("导出完成，文件名保持为："+editorFileName+"。"+(editorFrozen?editorFrozen+" 个单元格缺少原共享公式，已保留为固定值，请核对价格。":""));
  }catch(error){editorMessage(error.message||String(error),true)}
  finally{$("editorExportBtn").disabled=false}
 });
