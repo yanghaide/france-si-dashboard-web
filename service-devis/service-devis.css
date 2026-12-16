@@ -211,10 +211,10 @@ th,td{padding:7px 9px}
 
 /* MS quote workspace */
 .devis-ms .topbar-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
-.devis-ms .price-context{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px}
-.devis-ms .price-context .panel-head{margin:0;min-width:0;overflow-wrap:anywhere}
-.devis-ms .price-context .price-admin{grid-column:1/-1;margin:0;padding:8px 0 0;border:0;border-top:1px solid var(--line);border-radius:0}
-.devis-ms .price-admin[open] summary{margin-bottom:10px}
+.price-context{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px}
+.price-context .panel-head{margin:0;min-width:0;overflow-wrap:anywhere}
+.price-context .price-admin{grid-column:1/-1;margin:0;padding:8px 0 0;border:0;border-top:1px solid var(--line);border-radius:0}
+.price-admin[open] summary{margin-bottom:10px}
 .devis-ms #templateDownloadStatus:empty{display:none}
 .devis-ms [aria-labelledby="optionsTitle"] > .controls{max-width:none;gap:0}
 .devis-ms .quote-choice{grid-column:1/-1}
@@ -235,8 +235,8 @@ th,td{padding:7px 9px}
   text-decoration: none;
 }
 .devis-ms .template-link:hover { background: var(--mint); }
-.devis-ms .price-context > .status { grid-column: 1 / -1; margin: 0; }
-.devis-ms .price-admin > summary { color: var(--green-dark); cursor: pointer; font-size: 14px; font-weight: 650; }
+.price-context > .status { grid-column: 1 / -1; margin: 0; }
+.price-admin > summary { color: var(--green-dark); cursor: pointer; font-size: 14px; font-weight: 650; }
 .devis-ms #productSection:not([hidden]) + .quote-service-controls:has(> .field:not([hidden])) { margin-top: 12px; }
 .devis-ms .quote-settings .field { min-width: 0; }
 
@@ -294,11 +294,11 @@ th,td{padding:7px 9px}
   padding-inline: 3px !important;
   white-space: nowrap;
 }
-.devis-ms #productSection .ms-quote-table th:nth-child(2) { width: clamp(120px, 12vw, 240px); }
+.devis-ms #productSection .ms-quote-table th:nth-child(2) { width: clamp(108px, 9vw, 150px); }
 .devis-ms #productSection .ms-quote-table th:nth-child(3) { width: clamp(73px, 7.25vw, 112px); }
 .devis-ms #productSection .ms-quote-table th:nth-child(4) { width: clamp(58px, 6vw, 90px); }
 .devis-ms #serviceSection .ms-quote-table th:nth-child(2) { width: 102px; }
-.devis-ms #serviceSection .ms-quote-table th:nth-child(3) { width: clamp(130px, 13vw, 240px); }
+.devis-ms #serviceSection .ms-quote-table th:nth-child(3) { width: clamp(118px, 10vw, 166px); }
 .devis-ms #serviceSection .ms-quote-table th:nth-child(4) { width: 70px; }
 .devis-ms #serviceSection .ms-quote-table th:nth-child(5) { width: 62px; }
 .devis-ms #serviceSection .ms-quote-table th:nth-child(7) { width: 76px; }
@@ -340,7 +340,7 @@ th,td{padding:7px 9px}
   .devis-ms .quote-settings { grid-template-columns: minmax(0, 1fr); }
 
 
-  .devis-ms .price-context { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .price-context { grid-template-columns: minmax(0, 1fr); justify-items: start; }
 
   .devis-ms .product-toolbar { gap: 6px; }
   .devis-ms .product-toolbar .actions { flex-wrap: nowrap; }
@@ -351,7 +351,15 @@ th,td{padding:7px 9px}
 
 
 
-.devis-ms .price-admin[hidden]{display:none}
-#msQuoteTools{min-width:0;border:0;padding:0;margin:0}
-#msQuoteTools:disabled .panel{background:#f6f7f7;filter:grayscale(1);color:#68736c}
-#msQuoteTools:disabled :is(input,select,button){cursor:not-allowed}
+.price-admin[hidden]{display:none}
+:is(#msQuoteTools,#sipQuoteTools){min-width:0;border:0;padding:0;margin:0}
+:is(#msQuoteTools,#sipQuoteTools):disabled .panel{background:#f6f7f7;filter:grayscale(1);color:#68736c}
+:is(#msQuoteTools,#sipQuoteTools):disabled :is(input,select,button){cursor:not-allowed}
+
+#sipPricingPanel{grid-template-columns:minmax(0,1fr)}
+#sipPriceStatus:empty{display:none}
+.devis-ms .editor-group tr > :is(th,td):first-child,
+:is(#sipQuoteMode,#sipEditMode) tr > :is(th,td):nth-child(2):not([colspan]){
+ width:clamp(108px,9vw,150px);min-width:100px;max-width:150px;
+ white-space:normal;overflow-wrap:anywhere;line-height:1.3
+}
