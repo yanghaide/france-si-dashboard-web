@@ -178,7 +178,17 @@ function resellerKey(text){
 function resellerMatches(names,text){
  const key=resellerKey(text);
  if(!key)return [];
- return names.filter(n=>resellerKey(n).includes(key)).sort((a,b)=>resellerKey(a).indexOf(key)-resellerKey(b).indexOf(key)||b.length-a.length).slice(0,12);
+ const hits=new Map();
+ for(const group of names){
+  const name=typeof group==="string"?group:group.name;
+  for(const alias of [name,...(group.aliases||[])]){
+   const candidate=resellerKey(alias),index=candidate.indexOf(key);
+   if(index<0)continue;
+   const score=candidate===key?-1:index;
+   if(score<(hits.get(name)??Infinity))hits.set(name,score);
+  }
+ }
+ return [...hits.keys()].sort((a,b)=>hits.get(a)-hits.get(b)||a.localeCompare(b,"fr")).slice(0,12);
 }
 async function setupResellers(){
  const field=$("msReseller"),list=$("resellerOptions");
@@ -219,10 +229,10 @@ async function setupResellers(){
  try{
   const session=JSON.parse(localStorage.getItem("france-si-session")||"null");
   if(!session?.access_token)return;
-  const res=await fetch(API+"/rest/v1/rpc/devis_reseller_names",{method:"POST",cache:"no-store",headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:"{}"});
+  const res=await fetch(API+"/rest/v1/rpc/devis_reseller_groups",{method:"POST",cache:"no-store",headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:"{}"});
   if(!res.ok)throw new Error();
   const data=await res.json();
-  if(Array.isArray(data))names=data.filter(x=>typeof x==="string");
+  if(Array.isArray(data))names=data.filter(x=>typeof x?.name==="string"&&Array.isArray(x.aliases));
   if(document.activeElement===field)draw();
  }catch{field.placeholder="客户列表暂不可用，可自行填写"}
 }
