@@ -35,7 +35,13 @@ async function usageEvent(action){try{await ownerRequest("POST",{action},"?usage
 async function refreshPricing(){
  const data=await ownerRequest();priceRows=data.rows||[];
  $("priceName").textContent=$("visiblePriceName").textContent=data.filename||"尚未上传价格表";
- document.querySelector(".panel[aria-labelledby=priceTitle]").hidden=!data.canEditPricing;
+ const admin=document.querySelector(".panel[aria-labelledby=priceTitle]");
+ admin.hidden=!data.canEditPricing;
+ const ready=!!data.filename && priceRows.length>0;
+ if(!ready && data.canEditPricing)admin.open=true;
+ const quoteTools=$("msQuoteTools");
+ if(quoteTools)quoteTools.disabled=!ready;
+ if(!ready)$("visiblePriceName").textContent=data.filename?"价格表无有效数据":data.canEditPricing?"尚未上传，请在上方选择并上传 MS 价格表":"尚未上传，请联系管理员上传 MS 价格表";
  $("priceFile").disabled=!!data.filename;$("uploadPriceBtn").disabled=!!data.filename;
  $("deletePriceBtn").disabled=!data.filename;
  renderProducts();
