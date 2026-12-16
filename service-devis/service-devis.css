@@ -3,8 +3,8 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI","PingFang SC",Arial,sans-serif}
 a{color:inherit}button,input,select{font:inherit}
-button{border:0;border-radius:10px;background:var(--green);color:#fff;padding:12px 19px;font-weight:700;cursor:pointer;transition:background .2s,transform .2s,box-shadow .2s}
-button:hover:not(:disabled){background:#0e593f;box-shadow:0 5px 16px #14664725;transform:translateY(-1px)}
+button{border:0;border-radius:6px;background:var(--green);color:#fff;padding:5px 11px;font-size:13px;line-height:20px;min-height:32px;font-weight:500;cursor:pointer;transition:background .2s,transform .2s,box-shadow .2s}
+button:hover:not(:disabled){background:#0e593f;box-shadow:none}
 button:disabled{opacity:.45;cursor:not-allowed}
 :focus-visible{outline:3px solid #52ae85;outline-offset:3px}
 .topbar{background:#102d28;color:#fff}
@@ -134,7 +134,7 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 #productSection th,#serviceSection th{white-space:normal;overflow-wrap:anywhere;min-width:90px;max-width:160px;vertical-align:middle;line-height:1.35}
 #productSection th:first-child,#serviceSection th:first-child{position:sticky;left:0;top:0;z-index:4;min-width:64px;width:64px;max-width:64px;box-shadow:2px 0 5px #173c2818}
 #productSection td:first-child,#serviceSection td:first-child{position:sticky;left:0;z-index:2;background:#fff;min-width:64px;width:64px;box-shadow:2px 0 5px #173c2818}
-#productSection .quote-action button,#serviceSection .quote-action button{white-space:nowrap;padding:7px 10px}
+#productSection .quote-action button,#serviceSection .quote-action button{white-space:nowrap;padding:3px 7px}
 
 /* Keep prioritized quote headers on one line. */
 #productSection th,#serviceSection th{white-space:nowrap;overflow-wrap:normal;max-width:none;min-width:0}
@@ -151,3 +151,26 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 .margin-tools>button.secondary:hover:not(:disabled){background:transparent;text-decoration:underline}
 .margin-tools>.hint{margin:0;font-size:12px}
 @media(pointer:coarse){.margin-tools>button,.margin-tools>button.secondary,.margin-tools>input[type=number]{min-height:36px}}
+
+/* Compact quote controls */
+.actions{gap:7px;margin-top:12px}
+.topbar .back,#logout,#sipLogout{display:inline-flex;align-items:center;box-sizing:border-box;min-height:30px;padding:4px 9px;font-size:13px;line-height:20px;border:1px solid #ffffff50;border-radius:6px;background:transparent;color:#ecfaf4}
+.topbar .back:hover,#logout:hover,#sipLogout:hover{background:#ffffff18}
+.quote-buttons{padding:3px;gap:2px;border-radius:7px;flex-wrap:wrap}
+.quote-buttons button,.quote-buttons .editor-mode-btn{min-height:28px;padding:3px 9px;font-size:13px;font-weight:500;border-radius:5px}
+.editor-group-head .editor-inline-add button,.editor-group-head .editor-inline-add input,.editor-group-head .editor-group-search input,.panel .actions>input:not([type=file]){
+ height:32px;min-height:32px;padding:4px 9px;border-radius:6px;font-size:13px;box-sizing:border-box}
+button:is([data-editor-add],#sipAddProduct,#sipEditAddProduct,#sipEditAddService,#uploadPriceBtn,#sipUploadBtn){background:var(--mint);color:var(--green)}
+button:is([data-editor-add],#sipAddProduct,#sipEditAddProduct,#sipEditAddService,#uploadPriceBtn,#sipUploadBtn):hover:not(:disabled){background:#d9ecdf}
+button.export{font-weight:600}
+button:is(#resetBtn,#productResetBtn,#deletePriceBtn,#sipDeleteBtn){background:transparent;color:var(--muted);padding-inline:7px}
+button:is(#resetBtn,#productResetBtn):hover:not(:disabled){background:#eff4f2}
+td button:not(.product-option),input[type=file]::file-selector-button{font-family:inherit;font-size:12px;line-height:20px;font-weight:500;min-height:26px;padding:3px 7px;border-radius:5px;border:0;background:var(--mint);color:var(--green);cursor:pointer}
+input[type=file]::file-selector-button{margin-right:8px;background:#e9efec;color:#284b40}
+td button:not(.product-option):hover:not(:disabled),input[type=file]::file-selector-button:hover{background:#d9ecdf}
+td button:is(.editor-delete,.remove-row,[data-product-remove],[data-remove-product],[data-remove-service],[data-edit-remove-product],[data-edit-remove-service]){background:transparent!important;color:#a43831;padding:3px 7px!important}
+td button:is(.editor-delete,.remove-row,[data-product-remove],[data-remove-product],[data-remove-service],[data-edit-remove-product],[data-edit-remove-service]):hover:not(:disabled),button:is(#deletePriceBtn,#sipDeleteBtn):hover:not(:disabled){background:#fff0ef!important;color:#942820}
+.margin-tools>button{min-height:30px}
+@media(pointer:coarse){
+ body button,.quote-buttons button,.quote-buttons .editor-mode-btn,td button:not(.product-option),.editor-group-head .editor-inline-add button,.topbar .back,#logout,#sipLogout,input[type=file]::file-selector-button,.margin-tools>button{min-height:36px}
+}
