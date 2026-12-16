@@ -54,16 +54,59 @@ function validatedRate(){
  if(el("sipFrom").value&&el("sipTo").value&&el("sipFrom").value>el("sipTo").value)throw new Error("结束日期不能早于开始日期");
  return exchange;
 }
+const headerRefs={sipProject:"B1",sipFrom:"B3",sipTo:"B4",sipEndUser:"B5",sipReseller:"B6"};
+const headerIds=[...Object.keys(headerRefs),"sipExchange"];
+let headerMode="quote";
+const drafts={};
+function monthAfter(iso){
+ const [y,m,d]=iso.split("-").map(Number);
+ return new Date(Date.UTC(y,m,Math.min(d,new Date(Date.UTC(y,m+1,0)).getUTCDate()))).toISOString().slice(0,10);
+}
+function defaultHeader(){
+ const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Shanghai"}).format(new Date());
+ return {sipProject:"",sipEndUser:"",sipReseller:"",sipFrom:today,sipTo:monthAfter(today),sipExchange:"1.14"};
+}
+function headerValue(ws,id,ref){
+ const cell=ws.getCell(ref),v=value(cell);
+ if(v==null||typeof v==="object"&&!(v instanceof Date))return "";
+ if(id!=="sipFrom"&&id!=="sipTo")return String(v);
+ if(v instanceof Date)return v.toISOString().slice(0,10);
+ if(typeof v==="number")return new Date((ws.workbook.properties.date1904?Date.UTC(1904,0,1):Date.UTC(1899,11,30))+Math.round(v)*86400000).toISOString().slice(0,10);
+ const p=String(v).trim().split(/[.\/-]/);
+ if(p.length!==3)return "";
+ if(p[2].length===4)p.reverse();
+ return p.map(x=>x.padStart(2,"0")).join("-");
+}
+function setHeader(values){
+ for(const id of headerIds)if(el(id))el(id).value=values[id]??"";
+}
+function switchHeader(mode){
+ if(mode===headerMode)return;
+ drafts[headerMode]=Object.fromEntries(headerIds.map(id=>[id,el(id)?.value||""]));
+ headerMode=mode;
+ setHeader(drafts[mode]||defaultHeader());
+ render();renderEdit();
+}
 function applyHeader(ws,editing=false){
- for(const [id,ref] of Object.entries({sipProject:"B1",sipFrom:"B3",sipTo:"B4"})){
-  const cell=ws.getCell(ref),old=value(cell),next=el(id).value.trim();
-  const prior=old instanceof Date?old.toISOString().slice(0,10):String(old??"");
-  if(editing&&(prior===next||(!next&&id!=="sipProject"&&prior&&!/^\d{4}-\d{2}-\d{2}$/.test(prior))))continue;
+ for(const [id,ref] of Object.entries(headerRefs)){
+  const cell=ws.getCell(ref),next=(el(id)?.value||"").trim();
+  if(editing&&(cell.formula||headerValue(ws,id,ref).trim()===next))continue;
   cell.value=next||null;
  }
- ws.getCell("G1").value=validatedRate();
+ const exchange=validatedRate();
+ if(!editing||Number(value(ws.getCell("G1")))!==exchange)ws.getCell("G1").value=exchange;
 }
-function readHeader(ws){const fields={sipProject:"B1",sipFrom:"B3",sipTo:"B4",sipExchange:"G1"};for(const [id,ref] of Object.entries(fields)){const v=value(ws.getCell(ref));el(id).value=v instanceof Date?v.toISOString().slice(0,10):v==null?"":String(v)}if(!el("sipExchange").value)el("sipExchange").value="1.14"}
+function readHeader(ws,show=true){
+ const fields=defaultHeader();
+ for(const [id,ref] of Object.entries({...headerRefs,sipExchange:"G1"})){
+  fields[id]=headerValue(ws,id,ref);
+ }
+ if(!fields.sipExchange)fields.sipExchange="1.14";
+ if(!ws.getCell("B3").value&&!ws.getCell("B4").value){const dates=defaultHeader();fields.sipFrom=dates.sipFrom;fields.sipTo=dates.sipTo;}
+ else if(fields.sipFrom&&!ws.getCell("B4").value&&/^\d{4}-\d{2}-\d{2}$/.test(fields.sipFrom))fields.sipTo=monthAfter(fields.sipFrom);
+ drafts.edit=fields;
+ if(show)setHeader(fields);
+}
 function checkedMargin(item){
  const value=item.serviceMargin;
  if(value!=null&&(!Number.isFinite(value)||value<0||value>=1))throw new Error("服务 Margin 必须大于等于 0% 且小于 100%。");
@@ -277,6 +320,9 @@ async function exportEdit(){
  applyHeader(ws,true);w.calcProperties.fullCalcOnLoad=true;download(await w.xlsx.writeBuffer(),state.originalName)
 }
 function bind(){
+ const defaults=defaultHeader();
+ for(const id of ["sipFrom","sipTo"])if(!el(id).value)el(id).value=defaults[id];
+
  el("sipUploadBtn")?.addEventListener("click",async()=>{const f=el("sipPriceFile").files[0];if(!f){priceStatus("请选择 SIP 价格表",true);return}if(f.size>12*1024*1024){priceStatus("文件超过 12 MB",true);return}
  try{priceStatus("正在读取 SIP 产品及 AMS…");await script("exceljs");const w=new ExcelJS.Workbook();await w.xlsx.load(await f.arrayBuffer());
  const product=w.worksheets.find(x=>norm(value(x.getRow(2).getCell(3)))==="REFNUMBER"),ams=w.worksheets.find(x=>norm(value(x.getRow(3).getCell(1)))==="MODEL"&&/^AMS/i.test(x.name));
@@ -286,7 +332,7 @@ function bind(){
  }catch(e){priceStatus(e.message,true)}});
  el("sipDeleteBtn")?.addEventListener("click",async()=>{if(!confirm("删除 SIP 价格表？删除后才能重新上传。"))return;try{await request("sip","DELETE");await refresh();priceStatus("SIP 价格表已删除")}catch(e){priceStatus(e.message,true)}});
  if(!el("sipQuoteMode"))return;
- document.querySelectorAll("[data-sip-mode]").forEach(b=>b.addEventListener("click",()=>{const edit=b.dataset.sipMode==="edit";el("sipQuoteMode").hidden=edit;el("sipEditMode").hidden=!edit;document.querySelectorAll("[data-sip-mode]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)))}));
+ document.querySelectorAll("[data-sip-mode]").forEach(b=>b.addEventListener("click",()=>{const edit=b.dataset.sipMode==="edit";switchHeader(b.dataset.sipMode);el("sipQuoteMode").hidden=edit;el("sipEditMode").hidden=!edit;document.querySelectorAll("[data-sip-mode]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)))}));
  el("sipTerm").addEventListener("change",()=>{for(const p of state.products){if(p.term!==Number(el("sipTerm").value))p.manualCost=null;p.term=Number(el("sipTerm").value)}render()});el("sipExchange").addEventListener("input",()=>{render();renderEdit()});
  el("sipGlobalMargin").addEventListener("change",()=>{const v=Math.min(.99,Math.max(0,number(el("sipGlobalMargin").value))/100);state.products.forEach(p=>p.margin=v);state.editProducts.forEach(p=>p.margin=v);render();renderEdit()});
  el("sipAddProduct").addEventListener("click",()=>{const p=productFor(el("sipProductSearch").value);if(!p)return status("未找到产品，请从搜索结果选择",true);state.products.push({...p,qty:Math.max(1,Math.floor(number(el("sipQuantity").value)||1)),support:0,margin:Math.min(.99,Math.max(0,number(el("sipGlobalMargin").value))/100),term:Number(el("sipTerm").value)});el("sipProductSearch").value="";render();status("")});
@@ -296,7 +342,7 @@ function bind(){
  el("sipServiceRows").addEventListener("change",e=>{if(e.target.dataset.serviceTerm!==undefined){state.products[+e.target.dataset.serviceTerm].manualCost=null;state.products[+e.target.dataset.serviceTerm].term=number(e.target.value);render()}});
  el("sipServiceRows").addEventListener("click",e=>{if(e.target.dataset.removeService!==undefined){state.products[+e.target.dataset.removeService].noService=true;render()}if(e.target.dataset.restoreService!==undefined){state.products[+e.target.dataset.restoreService].noService=false;render()}});
  el("sipExport").addEventListener("click",()=>exportQuote().then(()=>{void usageEvent("export_quote");status("已导出 SIP 报价")}).catch(e=>status(e.message,true)));
- el("sipDevisFile").addEventListener("change",async()=>{try{const f=el("sipDevisFile").files[0];state.original=null;state.editProducts=[];state.editServices=[];renderEdit();if(!f)return;await script("exceljs");const buf=await f.arrayBuffer();const w=new ExcelJS.Workbook();await w.xlsx.load(buf);const sheet=w.getWorksheet("cotation");if(!sheet)throw new Error("找不到 cotation 工作表");const parsed=parseExisting(sheet);if(f!==el("sipDevisFile").files[0])return;state.original=buf;state.originalName=f.name;readHeader(sheet);state.editProducts=parsed.products;state.editServices=parsed.services;renderEdit();status("读取产品 "+parsed.products.length+" 项、服务 "+parsed.services.length+" 项",false,"sipEditStatus")}catch(e){status(e.message,true,"sipEditStatus")}});
+ el("sipDevisFile").addEventListener("change",async()=>{try{const f=el("sipDevisFile").files[0];drafts.edit=defaultHeader();if(headerMode==="edit")setHeader(drafts.edit);state.original=null;state.editProducts=[];state.editServices=[];renderEdit();if(!f)return;await script("exceljs");const buf=await f.arrayBuffer();const w=new ExcelJS.Workbook();await w.xlsx.load(buf);const sheet=w.getWorksheet("cotation");if(!sheet)throw new Error("找不到 cotation 工作表");const parsed=parseExisting(sheet);if(f!==el("sipDevisFile").files[0])return;state.original=buf;state.originalName=f.name;readHeader(sheet,headerMode==="edit");state.editProducts=parsed.products;state.editServices=parsed.services;renderEdit();status("读取产品 "+parsed.products.length+" 项、服务 "+parsed.services.length+" 项",false,"sipEditStatus")}catch(e){status(e.message,true,"sipEditStatus")}});
  ["sipEditProductSearch","sipEditServiceSearch"].forEach(id=>el(id).addEventListener("input",renderEdit));
  el("sipEditAddProduct").addEventListener("click",()=>{const p=productFor(el("sipEditProductSku").value);if(!p)return status("未找到产品",true,"sipEditStatus");state.editProducts.push({...p,qty:Math.max(1,Math.floor(number(el("sipEditProductQty").value)||1)),support:0,margin:Math.min(.99,Math.max(0,number(el("sipGlobalMargin").value))/100)});renderEdit()});
  el("sipEditAddService").addEventListener("click",()=>{const p=serviceByText(el("sipEditServiceSku").value);if(!p)return status("未找到服务",true,"sipEditStatus");state.editServices.push({...p,fixedMargin:state.editServices.find(x=>x.sourceRow)?.fixedMargin??null,qty:Math.max(1,Math.floor(number(el("sipEditServiceQty").value)||1))});renderEdit()});
