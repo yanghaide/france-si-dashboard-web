@@ -20,6 +20,11 @@ const msHeaderKeys={noprojet:"Project",nprojet:"Project",contact:"Contact",email
 const msParameters=["clientLevel","roomCount","extraDiscount","msExchange","msClientDiscount","msProjectDiscount"];
 const msIds=[...new Set(Object.values(msHeaderKeys).map(key=>"ms"+key)),"msPromotion",...msParameters];
 const headerDrafts={new:{},service:{},edit:{}};
+$("msDistributor")?.addEventListener("change",()=>{
+ const field=$("msDistributor");
+ const match=Array.from(field.list?.options||[]).find(o=>o.value.toLowerCase()===field.value.trim().toLowerCase());
+ if(match)field.value=match.value;
+});
 $("msPromotion")?.addEventListener("input",()=>{headerDrafts[headerMode].promotionEdited=true});
 function msReadDate(v,ws){
  if(typeof v==="number")v=new Date((ws.workbook.properties.date1904?Date.UTC(1904,0,1):Date.UTC(1899,11,30))+Math.round(v)*86400000);
