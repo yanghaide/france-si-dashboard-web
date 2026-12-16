@@ -40,7 +40,7 @@ function showHeader(mode,force=false){
  const d=headerDrafts[mode],imported=mode!=="new";
  if($("msPricingInputs"))$("msPricingInputs").hidden=false;
  for(const id of ["msClientDiscountField","msProjectDiscountField","msImportedHint"])if($(id))$(id).hidden=!imported;
- if(imported&&$("msImportedHint"))$("msImportedHint").textContent=d.loaded?"以下参数来自原报价，导出时保留原值和公式。":"上传 Devis 后自动读取房间数、客户等级、折扣和汇率。";
+ if(imported&&$("msImportedHint"))$("msImportedHint").textContent=d.loaded?(mode==="edit"?"可修改表头和报价参数。客户折扣随等级更新，项目折扣随房间数更新。":"以下参数来自原报价，导出时保留原值和公式。"):"上传 Devis 后自动读取房间数、客户等级、折扣和汇率。";
  for(const id of msIds){
   const node=$(id);if(!node)continue;
   const value=d.values?.[id]??"";
@@ -49,11 +49,11 @@ function showHeader(mode,force=false){
   }
   if(id==="msDate")node.type=value&&!/^\d{4}-\d\d-\d\d$/.test(value)?"text":"date";
   node.value=value;
-  node.disabled=imported&&(msParameters.includes(id)||!!d.locked?.has(id));
+  node.disabled=mode==="edit"&&d.loaded?d.formulas.has(id):imported&&(msParameters.includes(id)||!!d.locked?.has(id));
  }
  prefillMsFields();
 }
-function readPricingHeader(ws,values){
+function readPricingHeader(ws,values,formulas){
  const labels={
   niveauclient:"clientLevel",clientlevel:"clientLevel",
   remisesmrpniveauclient:"msClientDiscount",remiseniveauclient:"msClientDiscount",
@@ -75,12 +75,13 @@ function readPricingHeader(ws,values){
    while(j<=14&&ws.getRow(r).getCell(j).master.address===cell.address)j++;
    const next=ws.getRow(r).getCell(j);
    const spaced=ws.getRow(r).getCell(j+1);
-   refs[id]=(next.value==null&&j===5&&spaced.value!=null?spaced:next).address;
+   refs[id]=(next.value==null&&j===5&&(spaced.value!=null||refs[id]===spaced.address)?spaced:next).address;
   }
  }
  const cells={};
  for(const [id,ref] of Object.entries(refs)){
   const cell=cells[id]=ws.getCell(ref),v=cellVal(cell);
+  if(cell.formula&&!id.startsWith("msClient")&&!id.startsWith("msProject"))formulas.add(id);
   values[id]="";
   if(v==null||typeof v==="object")continue;
   const raw=String(v).trim();
@@ -100,8 +101,10 @@ function readPricingHeader(ws,values){
   const rooms=Number(values.roomCount);
   values.msProjectDiscount=String(rooms>=50?8:rooms>=20?6:rooms>=10?3:0);
  }
+ return refs;
 }
 function importHeader(mode,ws){
+ const formulas=new Set();let refs;
  const d=headerDrafts[mode];
  if(mode===headerMode)saveHeaderDraft();
  const values=d.values||{},locked=new Set();
@@ -109,6 +112,7 @@ function importHeader(mode,ws){
   function read(id,ref){
    const cell=ws.getCell(ref),v=cellVal(cell);
    if(cell.value==null||typeof cell.value==="string"&&!cell.value.trim())return;
+   if(cell.formula)formulas.add(id);
    if(id!=="msPromotion"||cell.formula)locked.add(id);
    let value=typeof v==="object"&&!(v instanceof Date)?(cell.formula?"="+cell.formula:""):String(v??"").trim();
    if(id==="msDate")value=msReadDate(v,ws)||value;
@@ -119,9 +123,9 @@ function importHeader(mode,ws){
    if(key)read("ms"+key,"B"+n);
    if(compactHeaderText(cellVal(ws.getCell("D"+n)))==="politiquepromotionnelleexceptionnelle")read("msPromotion","F"+n);
   }
-  readPricingHeader(ws,values);
+  refs=readPricingHeader(ws,values,formulas);
  }
- headerDrafts[mode]={values:ws?values:{},locked,loaded:!!ws,promotionEdited:!!ws&&d.promotionEdited};
+ headerDrafts[mode]={refs,formulas,initial:{...values},values:ws?values:{},locked,loaded:!!ws,promotionEdited:!!ws&&d.promotionEdited};
  if(mode===headerMode)showHeader(mode,true);
 }
 
@@ -428,7 +432,7 @@ function renderProducts(){
  $("exportBtn").disabled=mode==="service"?!matches.length:!selectedProducts.length;
  if(mode!=="service"&&selectedProducts.length)$("resultPanel").classList.remove("hide");
 }
-["clientLevel","roomCount","extraDiscount","msExchange"].forEach(id=>$(id)?.addEventListener("input",()=>{renderProducts();if(matches.length)refreshResult()}));
+["clientLevel","roomCount","extraDiscount","msExchange"].forEach(id=>$(id)?.addEventListener("input",()=>{if(headerMode==="edit"){editorPricingPreview();editorRender();return}renderProducts();if(matches.length)refreshResult()}));
 document.querySelectorAll("[data-quote-mode]").forEach(button=>button.addEventListener("click",()=>{if(editorActive)setEditorMode(false);$("quoteMode").value=button.dataset.quoteMode;renderProducts();if(button.dataset.quoteMode!=="service")$("productSearch").focus()}));
 $("quoteMode").addEventListener("change",renderProducts);
 function resetCombinedMatches(){if($("quoteMode").value==="both"&&matches.length){matches=[];$("resultBody").innerHTML="";$("countTag").textContent="0 项";status("产品已更新，请重新匹配服务。")}}
@@ -574,12 +578,15 @@ function readServiceCost(ws,row,c,header){
  const formula=c.discountPublic?String(row.getCell(c.discountPublic).formula||"").replace(/[\s$]/g,"").toUpperCase():"";
  const followsSale=formula.includes(colLetter(c.resellerPrice)+row.number);
  const originalMargin=numberOr(val(c.discountPublic),null);
- return {followsSale,resellerMargin:originalMargin,fixedMargin:servicePolicy(row,c),msrp:numberOr(val(c.msrp),NaN),smrp:numberOr(val(c.smrp),NaN),manualCost:manual,price:numberOr(val(c.resellerPrice),numberOr(val(c.smrp),NaN)),baseCost:manual==null?numberOr(val(c.landed),fob/rate):fob/rate};
+ const landedFormula=String(c.landed&&row.getCell(c.landed).formula||"").replace(/[ $]/g,"");
+ const convertedFob=/^[A-Z]+\d+\/(J1|1\.140*)$/i.test(landedFormula)?fob:null;
+ return {convertedFob,followsSale,resellerMargin:originalMargin,fixedMargin:servicePolicy(row,c),msrp:numberOr(val(c.msrp),NaN),smrp:numberOr(val(c.smrp),NaN),manualCost:manual,price:numberOr(val(c.resellerPrice),numberOr(val(c.smrp),NaN)),baseCost:manual==null?numberOr(val(c.landed),fob/rate):fob/rate};
 }
 function editorMarginCells(item){
  if(!item.sourceRow)item.fixedMargin=defaultMargin(getSheet(editorWb,"Devis"),editorHeader,editorCols);
  const price=item.price??Number(item.catalog?.smrp);
- const cost=item.manualCost??item.baseCost??Number(item.catalog?.fob)/msRate(editorWb);
+ const rate=Number(editedPricing().msExchange)||msRate(editorWb);
+ const cost=item.manualCost??(item.convertedFob!=null&&rate>0?item.convertedFob/rate:item.baseCost)??Number(item.catalog?.fob)/rate;
  const q=marginState(item,cost,price);
  return '<td>'+marginInput(item,item.id,cost,price)+'</td><td data-sale>'+(Number.isFinite(q.price)?money(q.price):"—")+'</td><td>'+(Number.isFinite(cost)?money(cost):"—")+'</td>';
 }
@@ -1139,7 +1146,7 @@ function prefillMsFields(){
   if(node&&!node.disabled&&!node.value.trim())node.value=value;
  }
 }
-function fillDevisDefaults(ws,doc=null){
+function fillDevisDefaults(ws,doc=null,editing=false){
  const defaults=msDefaultFields();
  const input=id=>String($("ms"+id)?.value||"").trim();
  const date=new Date((input("Date")||defaults.msDate)+"T00:00:00Z");
@@ -1150,7 +1157,7 @@ function fillDevisDefaults(ws,doc=null){
  const targets=[];
  for(let n=1;n<=Math.min(9,ws.rowCount);n++){
   const key=compactHeaderText(cellVal(ws.getCell("A"+n)));
-  if(Object.hasOwn(fields,key)&&fields[key])targets.push([n,2,key,fields[key]]);
+  if(Object.hasOwn(fields,key)&&(fields[key]||editing&&headerDrafts.edit.initial?.["ms"+msHeaderKeys[key]]))targets.push([n,2,key,fields[key]]);
   if((input("Promotion")||headerDrafts[headerMode].promotionEdited)&&compactHeaderText(cellVal(ws.getCell("D"+n)))==="politiquepromotionnelleexceptionnelle")
    targets.push([n,6,"promotion",input("Promotion")]);
  }
@@ -1158,7 +1165,9 @@ function fillDevisDefaults(ws,doc=null){
   const cell=ws.getCell(colLetter(col)+n),old=cell.value;
   if(cell.isMerged&&cell.master.address!==cell.address)continue;
   const editPromotion=key==="promotion"&&headerDrafts[headerMode].promotionEdited&&!cell.formula;
-  if(!editPromotion&&old!=null&&(typeof old!=="string"||old.trim()!==""))continue;
+  const id="ms"+msHeaderKeys[key];
+  const edited=editing&&headerMode==="edit"&&headerDrafts.edit.loaded&&msHeaderKeys[key]&&!cell.formula&&$(id).value!==(headerDrafts.edit.initial[id]??"");
+  if(!edited&&!editPromotion&&old!=null&&(typeof old!=="string"||old.trim()!==""))continue;
   if(key==="promotion"){
    if(doc){
     for(const rule of childrenNS(doc,"dataValidation"))if(rule.getAttribute("sqref")==="F"+n)rule.setAttribute("showErrorMessage","0");
@@ -1173,6 +1182,10 @@ function fillDevisDefaults(ws,doc=null){
   const row=rows.find(r=>Number(r.getAttribute("r"))===n);if(!row)continue;
   const previous=childrenNS(row,"c").find(c=>c.getAttribute("r")===colLetter(col)+n);
   if(previous&&directChild(previous,"f"))continue;
+  if(edited){
+   for(const link of childrenNS(doc,"hyperlink"))if(link.getAttribute("ref")===cell.address)link.remove();
+   for(const list of childrenNS(doc,"hyperlinks"))if(!childrenNS(list,"hyperlink").length)list.remove();
+  }
   if(key==="date"&&/[yd]/i.test(cell.numFmt||"")){
    const epoch=ws.workbook.properties.date1904?Date.UTC(1904,0,1):Date.UTC(1899,11,30);
    editorSetXmlCell(doc,row,col,(date.getTime()-epoch)/86400000);
@@ -1485,6 +1498,71 @@ async function editorResetChain(zip,wb,rels){
  const calc=childrenNS(wb,"calcPr")[0];
  if(calc){calc.setAttribute("fullCalcOnLoad","1");zip.file("xl/workbook.xml",xtext(wb))}
 }
+function editedPricing(){
+ const d=headerDrafts.edit;
+ if(headerMode!=="edit"||!d.loaded)return {};
+ const changes={};
+ for(const id of ["clientLevel","roomCount","extraDiscount","msExchange"]){
+  const v=$(id).value.trim();
+  if(v!==(d.initial[id]??""))changes[id]=v;
+ }
+ return changes;
+}
+function editorPricingPreview(){
+ const d=headerDrafts.edit,changed=editedPricing(),q=quoteRates();
+ if(!d.loaded)return;
+ $("msClientDiscount").value="clientLevel" in changed?String(+(q.client*100).toFixed(6)):d.initial.msClientDiscount;
+ $("msProjectDiscount").value="roomCount" in changed?String(+(q.project*100).toFixed(6)):d.initial.msProjectDiscount;
+}
+function writeEditedPricing(doc,book){
+ const changed=editedPricing(),d=headerDrafts.edit;
+ if(!Object.keys(changed).length)return;
+ editorPricingPreview();
+ for(const id of Object.keys(changed)){
+  const v=changed[id];
+  if($(id).validity?.badInput)throw new Error("请检查房间数、折扣和汇率。");
+  if(id==="roomCount"&&(!Number.isSafeInteger(+v)||+v<0))throw new Error("房间数须为非负整数。");
+  if(id==="msExchange"&&!(Number.isFinite(+v)&&+v>0))throw new Error("汇率必须大于零。");
+  if(id==="extraDiscount"&&!(+v>=0&&+v<100))throw new Error("额外折扣应在 0% 到 100% 之间。");
+ }
+ if(["msClientDiscount","msProjectDiscount","extraDiscount"].reduce((sum,id)=>sum+Number($(id).value),0)>=100)throw new Error("总折扣需小于 100%。");
+ const rows=new Map(childrenNS(doc,"row").map(r=>[+r.getAttribute("r"),r]));
+ function write(id,value,kind="number",calculated=false){
+  const ref=d.refs[id],row=rows.get(+ref.match(/\d+$/)[0]);
+  if(!row)throw new Error("原表缺少报价参数行："+ref);
+  const col=columnNumberFromLetters(colLetters(ref)),cell=childrenNS(row,"c").find(c=>c.getAttribute("r")===ref);
+  const formula=cell&&directChild(cell,"f");
+  if(formula&&calculated){
+   const cached=directChild(cell,"v")||doc.createElementNS(cell.namespaceURI,"v");
+   const asText=cell.getAttribute("t")==="str"||formula.textContent.includes('%"');
+   if(asText)cell.setAttribute("t","str");
+   cached.textContent=asText?String(+(value*100).toFixed(6))+"%":String(value);
+   cell.appendChild(cached);
+   return;
+  }
+  if(formula)throw new Error("原表 "+ref+" 由公式计算，无法直接覆盖。");
+  if(value===""){if(cell)cell.remove()}
+  else editorSetXmlCell(doc,row,col,value,kind);
+  childrenNS(row,"c").sort((a,b)=>columnNumberFromLetters(colLetters(a.getAttribute("r")))-columnNumberFromLetters(colLetters(b.getAttribute("r")))).forEach(c=>row.appendChild(c));
+ }
+ for(const [id,v] of Object.entries(changed))write(id,id==="extraDiscount"&&v!==""?Number(v)/100:v,id==="clientLevel"?"inlineStr":"number");
+ if("clientLevel" in changed)write("msClientDiscount",Number($("msClientDiscount").value)/100,"number",true);
+ if("roomCount" in changed)write("msProjectDiscount",Number($("msProjectDiscount").value)/100,"number",true);
+ const rateRef=d.refs.msExchange.replace(/^([A-Z]+)(\d+)$/,(_,col,row)=>"$"+col+"$"+row);
+ for(const [num,row] of rows){
+  if(num<=editorHeader)continue;
+  for(const cell of childrenNS(row,"c")){
+   const f=directChild(cell,"f");if(!f)continue;
+   if("msExchange" in changed&&colLetters(cell.getAttribute("r"))===colLetter(editorCols.landed)&&/^\$?[A-Z]+\$?\d+\s*\/\s*1\.140*$/i.test(f.textContent))
+    f.textContent=f.textContent.replace(/1\.140*$/,()=>rateRef);
+   directChild(cell,"v")?.remove();
+  }
+ }
+ const calc=childrenNS(book,"calcPr")[0]||book.createElementNS("http://schemas.openxmlformats.org/spreadsheetml/2006/main","calcPr");
+ calc.setAttribute("calcMode","auto");calc.setAttribute("forceFullCalc","1");
+ if(!calc.parentNode)book.documentElement.appendChild(calc);
+}
+
 async function editorBuildWorkbook(){
  await loadLibrary("jszip");
  const zip=await JSZip.loadAsync(editorBuffer),workbookPath="xl/workbook.xml",relsPath="xl/_rels/workbook.xml.rels";
@@ -1574,8 +1652,9 @@ async function editorBuildWorkbook(){
  }
  editorPack(sheetDoc,data,packed);
  removeLegacyExtras(sheetDoc,getSheet(editorWb,"Devis"),editorHeader,cols);
+ writeEditedPricing(sheetDoc,workbookDoc);
  await editorResetChain(zip,workbookDoc,relsDoc);
- fillDevisDefaults(getSheet(editorWb,"Devis"),sheetDoc);
+ fillDevisDefaults(getSheet(editorWb,"Devis"),sheetDoc,true);
  zip.file(sheetPath,xtext(sheetDoc));
  return await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}});
 }
