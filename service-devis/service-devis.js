@@ -951,10 +951,52 @@ async function buildWorkbookByXml(){
  removeLegacyExtras(devisDoc,sourceWs,headerNum,cols);
  translateProductLabels(devisDoc,dRows,sourceWs,headerNum,cols.model);
  await editorResetChain(zip,workbookDoc,relsDoc);
+ fillDevisDefaults(sourceWs,devisDoc);
  zip.file(devisPath,xtext(devisDoc));
  zip.file(workbookPath,xtext(workbookDoc));
  return await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}});
 }
+// Use the same calendar day as the exported MS quotation filename.
+function fillDevisDefaults(ws,doc=null){
+ let email="";
+ try{
+  const session=JSON.parse(localStorage.getItem("france-si-session")||"null");
+  email=String(session?.user?.email||session?.email||"").trim();
+  if(!email&&session?.access_token){
+   const part=session.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
+   email=String(JSON.parse(atob(part)).email||"").trim();
+  }
+ }catch{}
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+ const day=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+ const date=new Date(Date.UTC(+day.year,+day.month-1,+day.day));
+ const fields={emaildecontact:email,date,validite:"1 mois"};
+ const rows=doc?childrenNS(doc,"row"):[];
+ for(let n=1;n<=Math.min(9,ws.rowCount);n++){
+  const key=compactHeaderText(cellVal(ws.getCell("A"+n)));
+  if(!Object.hasOwn(fields,key)||!fields[key])continue;
+  const cell=ws.getCell("B"+n),old=cell.value;
+  if(cell.isMerged&&cell.master.address!==cell.address)continue;
+  if(old!=null&&(typeof old!=="string"||old.trim()!==""))continue;
+  const value=fields[key];
+  if(!doc){
+   cell.value=value;
+   if(key==="date")cell.numFmt='yyyy"/"m"/"d';
+   continue;
+  }
+  const row=rows.find(r=>Number(r.getAttribute("r"))===n);if(!row)continue;
+  const previous=childrenNS(row,"c").find(c=>c.getAttribute("r")==="B"+n);
+  if(previous&&directChild(previous,"f"))continue;
+  if(key==="date"&&/[yd]/i.test(cell.numFmt||"")){
+   const epoch=ws.workbook.properties.date1904?Date.UTC(1904,0,1):Date.UTC(1899,11,30);
+   editorSetXmlCell(doc,row,2,(date.getTime()-epoch)/86400000);
+  }else{
+   editorSetXmlCell(doc,row,2,key==="date"?day.year+"/"+Number(day.month)+"/"+Number(day.day):value,"inlineStr");
+  }
+  childrenNS(row,"c").sort((a,b)=>columnNumberFromLetters(colLetterFromRef(a.getAttribute("r")))-columnNumberFromLetters(colLetterFromRef(b.getAttribute("r")))).forEach(c=>row.appendChild(c));
+ }
+}
+
 async function buildNewQuoteWorkbook(){
  await loadLibrary("exceljs");
  if(!selectedProducts.length)throw new Error("请先添加产品。");
@@ -969,6 +1011,7 @@ async function buildNewQuoteWorkbook(){
  if(!sheet||book.worksheets.length!==1)throw new Error("默认模板必须只包含 Devis 工作表。");
  const {client,project,extra}=quoteRates();
  if(client+project+extra>=1)throw new Error("总折扣需小于 100%。");
+ fillDevisDefaults(sheet);
  sheet.getCell("F1").value=$("clientLevel").value;
  sheet.getCell("F2").value={formula:formulaOf(sheet.getCell("F2")).replace(/^=/,""),result:client};
  sheet.getCell("F3").value=$("roomCount").value===""?null:Math.max(0,Math.floor(Number($("roomCount").value)||0));
@@ -1337,6 +1380,7 @@ async function editorBuildWorkbook(){
  editorPack(sheetDoc,data,packed);
  removeLegacyExtras(sheetDoc,getSheet(editorWb,"Devis"),editorHeader,cols);
  await editorResetChain(zip,workbookDoc,relsDoc);
+ fillDevisDefaults(getSheet(editorWb,"Devis"),sheetDoc);
  zip.file(sheetPath,xtext(sheetDoc));
  return await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}});
 }
