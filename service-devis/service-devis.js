@@ -191,7 +191,7 @@ function readPriceSheet(ws,kind){
   if(kind==="PrimeCare"&&cPrimeModels){const value=cellVal(row.getCell(cPrimeModels));if(value!==null&&value!==undefined&&String(value).trim())currentPrimeModels=String(value).trim();}
   if(!sku)continue;
   const match=String(sku).match(/-(\d)\s*(?:YEAR|Y)$/i);if(!match)continue;
-  rows.push({sku:String(sku).trim(),pn:String(cellVal(row.getCell(cPn))??""),fob:num(cellVal(row.getCell(cFob))),smrp:num(cellVal(row.getCell(cSmrp))),msrp:num(cellVal(row.getCell(cMsrp))),model:kind==="PrimeCare"&&/single package with peripherals/i.test(currentSerie)?currentPrimeModels||currentSerie:kind==="PrimeCare"?currentSerie:String(cellVal(row.getCell(cModel))??""),term:+match[1],kind});
+  rows.push({...(findCol("reseller margin")&&typeof cellVal(row.getCell(findCol("reseller margin")))==="number"?{resellerMargin:cellVal(row.getCell(findCol("reseller margin")))}:{}),sku:String(sku).trim(),pn:String(cellVal(row.getCell(cPn))??""),fob:num(cellVal(row.getCell(cFob))),smrp:num(cellVal(row.getCell(cSmrp))),msrp:num(cellVal(row.getCell(cMsrp))),model:kind==="PrimeCare"&&/single package with peripherals/i.test(currentSerie)?currentPrimeModels||currentSerie:kind==="PrimeCare"?currentSerie:String(cellVal(row.getCell(cModel))??""),term:+match[1],kind});
  }
  return rows;
 }
@@ -284,6 +284,7 @@ function translateProductLabels(doc,rows,ws,header,column){
 }
 function renderProducts(){
  const mode=$("quoteMode").value;
+ $("costHint").hidden=mode==="product";
  if(mode!==previousMode){clearMatches();previousMode=mode}
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
  $("quoteSettings").hidden=mode==="service";$("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("resetBtn").hidden=mode!=="service";
@@ -291,7 +292,7 @@ function renderProducts(){
  $("scanBtn").textContent=mode==="both"?"匹配所选产品的服务":$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis 并匹配 PrimeCare";
  $("optionsSubtitle").textContent=mode==="product"?"搜索产品型号或 PN，调整数量后导出。":mode==="service"?"上传客户 Devis，选择服务类型和年限，再读取匹配。":"先搜索添加产品，再选择服务类型和默认年限并匹配。";
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
- $("resultHint").textContent=mode==="service"?"服务报价会在客户 Devis 后空两行追加；Prix revendeur＝SMRP，导出保留原有工作表与公式。":"导出使用当前价格表和 Devis 模板；服务 Prix revendeur＝SMRP，计算列保留公式。";
+ $("resultHint").textContent=mode==="service"?"在原报价后空两行追加服务，定价方式沿用原表服务行。":"导出使用当前价格表和 Devis 模板；服务 Prix revendeur＝SMRP，计算列保留公式。";
 
  $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td class="quote-action"><button data-product-remove="${i}" type="button">删除</button></td><td><select data-product-model="${i}">${priceRows.map((x,index)=>({x,index})).filter(({x})=>x.kind==="Product").map(({x,index})=>`<option value="${index}" ${x.sku===p.sku&&x.pn===p.pn&&x.variant===p.variant&&x.smrp===p.smrp?"selected":""}>${escapeHtml(productLabel(x))}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td>${quoteDisplayCells(p).slice(0,2).map(v=>`<td>${v}</td>`).join("")}<td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td>${quoteDisplayCells(p).slice(2).map(v=>`<td>${v}</td>`).join("")}</tr>`).join("");
  $("exportBtn").disabled=mode==="service"?!matches.length:!selectedProducts.length;
@@ -340,9 +341,172 @@ $("productBody").addEventListener("change",e=>{
  resetCombinedMatches();renderProducts();
 });
 $("productBody").addEventListener("click",e=>{if(e.target.dataset.productRemove!==undefined){selectedProducts.splice(+e.target.dataset.productRemove,1);resetCombinedMatches();renderProducts();}});
+function costInput(item,defaultCost,price,qty,key){
+ const manual=item.manualCost;
+ const amount=manual??defaultCost;
+ const fixed=item.fixedMargin!=null;
+ if(fixed)price=amount/(1-item.fixedMargin);
+ const margin=fixed?(item.fixedMargin*100).toFixed(2)+"%":profitText(amount,price,qty,true);
+ const label=Number.isFinite(defaultCost)?defaultCost.toFixed(2):"—";
+ return '<td style="min-width:148px"><input type="number" step="any" min="0" aria-label="Coût débarqué (€) · '+key+'" data-cost="'+key+'" data-base="'+defaultCost+'" data-price="'+price+'" data-count="'+qty+'" style="width:100px;min-width:84px" placeholder="'+label+'" value="'+(manual??'')+'"> <button type="button" data-cost-reset title="恢复原成本" aria-label="恢复原成本">↺</button></td><td data-profit>'+profitText(amount,price,qty,false)+'</td><td data-margin>'+margin+'</td><td data-sale>'+(Number.isFinite(price)?money(price):"—")+'</td><td>'+(fixed?"固定 Margin":"固定售价")+'</td>';
+}
+function profitText(cost,price,qty,percent){
+ if(!Number.isFinite(cost)||!Number.isFinite(price)||price<0||percent&&price===0)return '—';
+ return percent?((price-cost)*100/price).toFixed(2)+'%':money((price-cost)*qty);
+}
+function bindCosts(body,lookup){
+ function change(field){
+  const item=lookup(field.dataset.cost);if(!item)return;
+  const value=field.value===""?null:field.valueAsNumber;
+  item.manualCost=field.validity.badInput||value<0?NaN:value;
+  field.setCustomValidity(Number.isNaN(item.manualCost)?"请输入不小于零的成本":"");
+  const row=field.closest("tr");
+  const amount=item.manualCost??Number(field.dataset.base),fixed=item.fixedMargin!=null;
+  const price=fixed?amount/(1-item.fixedMargin):Number(field.dataset.price);
+  row.querySelector("[data-sale]").textContent=Number.isFinite(price)?money(price):"—";
+  row.querySelector("[data-profit]").textContent=profitText(amount,price,Number(field.dataset.count),false);
+  row.querySelector("[data-margin]").textContent=fixed?(item.fixedMargin*100).toFixed(2)+"%":profitText(amount,price,1,true);
+  if(item.followsSale&&item.msrp>0)row.querySelector("[data-customer]").textContent=customerMargin({smrp:price,msrp:item.msrp});
+  const discount=row.querySelector("[data-discount]");
+  if(discount&&Number(field.dataset.price)>0)discount.textContent=((1-price/Number(field.dataset.price))*100).toFixed(2)+"%";
+ }
+ body.addEventListener("input",e=>{if(e.target.dataset.cost!==undefined)change(e.target)});
+ body.addEventListener("click",e=>{if(e.target.closest("[data-cost-reset]")){const field=e.target.closest("tr").querySelector("[data-cost]");field.value="";change(field)}});
+}
+function checkedCost(item){
+ const v=item.manualCost;
+ if(v!=null&&(!Number.isFinite(v)||v<0))throw new Error("Coût débarqué 必须是不小于零的数字。");
+ return v;
+}
+const overrideTitle="Coût saisi (€)",profitTitle="Marge totale (€)";
+function originalCost(formula,ref){
+ const prefix="IF(ISNUMBER("+ref+"),"+ref+",";
+ return formula?.startsWith(prefix)&&formula.endsWith(")")?formula.slice(prefix.length,-1):formula;
+}
+function costFormula(base,ref,amount){
+ return amount==null?base:"IF(ISNUMBER("+ref+"),"+ref+","+base+")";
+}
+function serviceExtras(sheet,header,row,amount,formula,result){
+ const start=header===11?15:13;
+ for(const [i,title] of [overrideTitle,profitTitle].entries()){
+  const h=sheet.getRow(header).getCell(start+i);
+  if(h.value!=null&&h.value!==title)throw new Error("成本或毛利列已有其他内容，请检查模板。");
+  h.value=title;h.style=JSON.parse(JSON.stringify(sheet.getRow(header).getCell(start-1).style));
+  sheet.getColumn(start+i).width=21;
+  const c=row.getCell(start+i);c.style=JSON.parse(JSON.stringify(row.getCell(start-1).style));
+  c.value=i?{formula,result}:amount??null;
+ }
+}
+function msRate(wb){
+ const rate=Number(cellVal(wb&&getSheet(wb,"Devis")?.getCell("J1")));
+ return rate>0?rate:1.14;
+}
+function servicePolicy(row,c){
+ if(!row||!c.margin||!c.resellerPrice)return null;
+ const price=row.getCell(c.resellerPrice),margin=row.getCell(c.margin);
+ const formula=String(price.formula||"").replace(/[\s$]/g,"").toUpperCase();
+ if(!new RegExp("(^|[^A-Z])"+colLetter(c.margin)+row.number+"(?![0-9])").test(formula))return null;
+ const raw=cellVal(margin);
+ const v=typeof raw==="string"&&raw.endsWith("%")?parseFloat(raw)/100:Number(raw);
+ if(raw==null||!Number.isFinite(v)||v>=1)throw new Error("第 "+row.number+" 行的 Margin 无法读取，请检查原表。");
+ return v;
+}
+function defaultMargin(ws,header,c){
+ if(!ws)return null;
+ for(let i=header+1;i<=ws.rowCount;i++){
+  const row=ws.getRow(i),model=cellVal(row.getCell(c.model));
+  if(model&&isServiceSku(model))return servicePolicy(row,c);
+  if(!model&&cellVal(row.getCell(c.support))===0&&servicePolicy(row,c)!=null)return servicePolicy(row,c);
+ }
+ return null;
+}
+function msMatchCost(m,i){
+ m.fixedMargin=$("quoteMode").value==="service"&&devisWb?defaultMargin(getSheet(devisWb,"Devis"),devisHeaderRow,getDevisHeaderColumns()):null;
+ return costInput(m,m.selected.fob/msRate($("quoteMode").value==="service"?devisWb:null),Number(m.selected.smrp),m.qty,i);
+}
+function customerMargin(item){
+ const value=item.resellerMargin??(item.msrp>0?(item.msrp-item.smrp)/item.msrp:null);
+ return Number.isFinite(value)?(value*100).toFixed(2)+"%":"—";
+}
+function readServiceCost(ws,row,c,header){
+ const val=n=>n?cellVal(row.getCell(n)):null;
+ const numberOr=(v,fallback)=>v!=null&&v!==""&&Number.isFinite(Number(v))?Number(v):fallback;
+ const manual=cellVal(ws.getRow(header).getCell(15))===overrideTitle?numberOr(val(15),null):null;
+ const fob=numberOr(val(c.specialFob),numberOr(val(c.fob),NaN)-numberOr(val(c.support),0));
+ const rate=Number(cellVal(ws.getCell("J1")))||1.14;
+ const formula=c.discountPublic?String(row.getCell(c.discountPublic).formula||"").replace(/[\s$]/g,"").toUpperCase():"";
+ const followsSale=formula.includes(colLetter(c.resellerPrice)+row.number);
+ const originalMargin=numberOr(val(c.discountPublic),null);
+ return {followsSale,resellerMargin:originalMargin,fixedMargin:servicePolicy(row,c),msrp:numberOr(val(c.msrp),NaN),smrp:numberOr(val(c.smrp),NaN),manualCost:manual,price:numberOr(val(c.resellerPrice),numberOr(val(c.smrp),NaN)),baseCost:manual==null?numberOr(val(c.landed),fob/rate):fob/rate};
+}
+function editorCostCells(item){
+ if(!item.sourceRow)item.fixedMargin=defaultMargin(getSheet(editorWb,"Devis"),editorHeader,editorCols);
+ const price=item.price??Number(item.catalog?.smrp);
+ const cost=item.baseCost??Number(item.catalog?.fob)/msRate(editorWb);
+ const sale=item.fixedMargin!=null?(item.manualCost??cost)/(1-item.fixedMargin):price;
+ const displayed=item.followsSale&&item.msrp>0?customerMargin({smrp:sale,msrp:item.msrp}):customerMargin(item.catalog||item);
+ return costInput(item,cost,price,item.qty,item.id)+'<td data-customer>'+displayed+'</td>';
+}
+bindCosts($("resultBody"),key=>matches[+key]);
+bindCosts($("editorServiceRows"),key=>editorItems.find(x=>x.id===+key));
+function msXmlCost(doc,rows,header,row,item,c){
+ const n=Number(row.getAttribute("r")),h=rows.find(x=>Number(x.getAttribute("r"))===header);
+ const ws=getSheet(item.selected?devisWb:editorWb,"Devis");
+ const amount=checkedCost(item);
+ if(!h||!c.landed||!c.resellerPrice||!c.qty||!c.margin)throw new Error("缺少成本、毛利率、数量或经销价列");
+ const find=(r,k)=>childrenNS(r,"c").find(x=>x.getAttribute("r")===colLetter(k)+r.getAttribute("r"));
+ const sort=r=>childrenNS(r,"c").sort((a,b)=>columnNumberFromLetters(colLetterFromRef(a.getAttribute("r")))-columnNumberFromLetters(colLetterFromRef(b.getAttribute("r")))).forEach(x=>r.appendChild(x));
+ for(const [i,title] of [overrideTitle,profitTitle].entries()){
+  const col=15+i,existing=cellVal(ws.getRow(header).getCell(col));
+  if(existing!==title&&(existing||ws.getColumn(col).values.some(v=>v!=null&&v!=="")))throw new Error("O/P 列已有其他内容，无法安全写入成本和毛利。");
+  if(!existing&&!find(h,col)?.textContent){
+   editorSetXmlCell(doc,h,col,title,"inlineStr");
+   const style=find(h,c.resellerPrice)?.getAttribute("s");if(style)find(h,col).setAttribute("s",style);
+  }
+ }
+ const label=k=>colLetter(k)+n,price=label(c.resellerPrice),cost=label(c.landed);
+ const f=directChild(find(row,c.landed)||{},"f")?.textContent;
+ const base=originalCost(f,"O"+n)||((c.specialFob?label(c.specialFob):label(c.fob))+(Number(cellVal(ws.getCell("J1")))>0?"/$J$1":"/1.14"));
+ if(item.sourceRow&&!directChild(find(row,c.resellerPrice)||{},"f")&&!directChild(find(row,c.resellerPrice)||{},"v")&&c.smrp)editorSetXmlFormula(doc,row,c.resellerPrice,label(c.smrp));
+ if(amount!=null||base!==f){
+  if(!f&&item.sourceRow&&item.baseCost!=null&&Number.isFinite(item.baseCost)&&amount==null){
+   // A fixed original cost is itself the input for this imported row.
+   editorSetXmlCell(doc,row,15,item.baseCost);
+   editorSetXmlFormula(doc,row,c.landed,costFormula(base,"O"+n,item.baseCost));
+  }else editorSetXmlFormula(doc,row,c.landed,costFormula(base,"O"+n,amount));
+ }
+ if(amount!=null)editorSetXmlCell(doc,row,15,amount);
+ else if(f||!item.sourceRow)find(row,15)?.remove();
+ const fixed=item.sourceRow?item.fixedMargin:defaultMargin(ws,header,c);
+ if(fixed!=null){
+  if(!item.sourceRow){
+   editorSetXmlCell(doc,row,c.margin,fixed);
+   editorSetXmlFormula(doc,row,c.resellerPrice,cost+"/(1-"+label(c.margin)+")");
+  }
+ }else if(!directChild(find(row,c.margin)||{},"f"))editorSetXmlFormula(doc,row,c.margin,"IFERROR(("+price+"-"+cost+")/"+price+",0)");
+ if(c.discountPublic&&c.msrp&&c.smrp&&!find(row,c.discountPublic)?.children.length){
+  editorSetXmlFormula(doc,row,c.discountPublic,"IFERROR(("+label(c.msrp)+"-"+label(c.smrp)+")/"+label(c.msrp)+",0)");
+ }
+ if(item.sourceRow){
+  for(const k of [c.resellerPrice,c.margin,c.discountSmrp,c.discountPublic]){
+   const cell=k&&find(row,k);
+   if(cell&&directChild(cell,"f")&&(amount!=null||base!==f))directChild(cell,"v")?.remove();
+  }
+ }
+ editorSetXmlFormula(doc,row,16,"("+price+"-"+cost+")*"+label(c.qty));
+ const style=find(row,c.landed)?.getAttribute("s");
+ if(style)for(const k of [15,16])find(row,k)?.setAttribute("s",style);
+ for(const col of childrenNS(doc,"col")){
+  if(Number(col.getAttribute("min"))>=15&&Number(col.getAttribute("max"))<=16){
+   col.setAttribute("width","21");col.setAttribute("customWidth","1");
+  }
+ }
+ sort(h);sort(row);
+}
+
 function refreshResult(){
  const body=$("resultBody");body.innerHTML="";
- $("resultHead").innerHTML="<tr><th>操作</th><th>对应产品</th><th title=\"Nom du modèle（可切换期限）\" aria-label=\"Nom du modèle（可切换期限）\">Service SKU</th><th title=\"Référence produit\" aria-label=\"Référence produit\">Réf. produit</th><th>Quantité</th><th title=\"Remise revendeur Base sur SMRP\" aria-label=\"Remise revendeur Base sur SMRP\">Remise SMRP</th><th>Prix revendeur</th><th>FOB standard</th><th>SMRP</th><th>Prix Public</th><th title=\"Support Yealink\" aria-label=\"Support Yealink\">Support YL</th><th title=\"% de soutien Yealink\" aria-label=\"% de soutien Yealink\">Soutien YL %</th><th>Special FOB</th><th>Coût débarqué</th><th>Margin</th><th title=\"Remise revendeur Base sur Prix Public\" aria-label=\"Remise revendeur Base sur Prix Public\">Remise Prix Public</th></tr>";
+ $("resultHead").innerHTML="<tr><th>操作</th><th>对应产品</th><th title=\"Nom du modèle（可切换期限）\" aria-label=\"Nom du modèle（可切换期限）\">Service SKU</th><th title=\"Référence produit\" aria-label=\"Référence produit\">Réf. produit</th><th>Quantité</th><th>Coût débarqué (€)</th><th>代理毛利 (€)</th><th>代理 Margin</th><th>Prix revendeur</th><th>定价方式</th><th>Reseller Margin</th><th title=\"Remise revendeur Base sur SMRP\" aria-label=\"Remise revendeur Base sur SMRP\">Remise SMRP</th><th>FOB standard</th><th>SMRP</th><th>Prix Public</th><th title=\"Support Yealink\" aria-label=\"Support Yealink\">Support YL</th><th title=\"% de soutien Yealink\" aria-label=\"% de soutien Yealink\">Soutien YL %</th><th>Special FOB</th></tr>";
  $("resultPanel").classList.remove("hide");$("countTag").textContent=`${matches.length} 项`;
  $("exportBtn").disabled=matches.length===0;
  matches.forEach((m,i)=>{
@@ -350,8 +514,8 @@ function refreshResult(){
   tr.innerHTML=`<td class="quote-action"><button type="button" class="remove-row" data-i="${i}" style="background:#b83b36;padding:7px 10px">删除</button></td><td>${escapeHtml(m.product.model)}</td>
    <td><select class="sku-choice" data-i="${i}">${skuOptions(m)}</select></td>
    <td class="service-pn">${escapeHtml(m.selected.pn)}</td>
-   <td><input class="service-qty" data-i="${i}" type="number" min="1" step="1" value="${m.qty}"></td>${quoteDisplayCells(m.selected,true).slice(0,2).map(v=>`<td>${v}</td>`).join("")}
-   <td class="fob">${money(m.selected.fob)}</td><td class="smrp">${money(m.selected.smrp)}</td><td class="msrp">${money(m.selected.msrp)}</td>${quoteDisplayCells(m.selected,true).slice(2).map(v=>`<td>${v}</td>`).join("")}`;
+   <td><input class="service-qty" data-i="${i}" type="number" min="1" step="1" value="${m.qty}"></td>${msMatchCost(m,i)}<td>${customerMargin(m.selected)}</td><td data-discount>${m.fixedMargin==null?"0%":percent(1-(m.manualCost??m.selected.fob/msRate(devisWb))/(1-m.fixedMargin)/m.selected.smrp)}</td>
+   <td class="fob">${money(m.selected.fob)}</td><td class="smrp">${money(m.selected.smrp)}</td><td class="msrp">${money(m.selected.msrp)}</td>${quoteDisplayCells(m.selected,true).filter((_,i)=>[2,3,4].includes(i)).map(v=>`<td>${v}</td>`).join("")}`;
   body.appendChild(tr);
  });
  // Search directly against the product-name column (first column) of the selected service price table.
@@ -362,9 +526,9 @@ function refreshResult(){
  $("serviceSearch").disabled=!searchRows.length;
  $("addRowBtn").disabled=!searchRows.length;
  document.querySelectorAll(".sku-choice").forEach(el=>el.addEventListener("change",e=>{
-  const m=matches[+e.target.dataset.i];m.selected=m.candidates[+e.target.value];refreshResult();
+  const m=matches[+e.target.dataset.i];m.manualCost=null;m.selected=m.candidates[+e.target.value];refreshResult();
  }));
- document.querySelectorAll(".service-qty").forEach(el=>el.addEventListener("change",e=>{const m=matches[+e.target.dataset.i];m.qty=Math.max(1,Math.floor(num(e.target.value)||1));e.target.value=m.qty}));
+ document.querySelectorAll(".service-qty").forEach(el=>el.addEventListener("change",e=>{const m=matches[+e.target.dataset.i];m.qty=Math.max(1,Math.floor(num(e.target.value)||1));e.target.value=m.qty;refreshResult()}));
  document.querySelectorAll(".remove-row").forEach(el=>el.addEventListener("click",e=>{matches.splice(+e.target.dataset.i,1);refreshResult()}));
 }
 function runMatch(){
@@ -777,19 +941,20 @@ async function buildWorkbookByXml(){
    if(cols.resellerPrice&&cols.landed)replaceFormula(cols.margin,`(${colLetter(cols.resellerPrice)}${r}-${colLetter(cols.landed)}${r})/${colLetter(cols.resellerPrice)}${r}`);
    else replaceValue(cols.margin,(m.selected.smrp-m.selected.fob/1.14)/m.selected.smrp);
   }
-  // Keep the public-price discount empty for service lines.
-  // The cloned discountPublic cell is a styled, empty cell.
+  // Preserve original discount formulas and fill blank service margins from list price.
+
   if(cols.discountSmrp){
    if(cols.smrp&&cols.resellerPrice)replaceFormula(cols.discountSmrp,`(${colLetter(cols.smrp)}${r}-${colLetter(cols.resellerPrice)}${r})/${colLetter(cols.smrp)}${r}`);
    else replaceValue(cols.discountSmrp,0);
   }
+  msXmlCost(devisDoc,dRows,headerNum,row,m,cols);
   // SpreadsheetML requires cells ordered by column.
   const cells=Array.from(row.children).filter(x=>x.localName==="c");
   cells.sort((a,b)=>columnNumberFromLetters(colLetterFromRef(a.getAttribute("r")))-columnNumberFromLetters(colLetterFromRef(b.getAttribute("r"))));
   cells.forEach(c=>row.appendChild(c));
   addSortedRow(dData,row);
  }
- updateDimension(devisDoc,Math.max(lastContentRow,chosenProducts.length?productStart+chosenProducts.length-1:0,includeServices&&matches.length?targetStart+matches.length-1:0),colLetter(cols.lastCol));
+ updateDimension(devisDoc,Math.max(lastContentRow,chosenProducts.length?productStart+chosenProducts.length-1:0,includeServices&&matches.length?targetStart+matches.length-1:0),colLetter(Math.max(cols.lastCol,16)));
  const calc=childrenNS(workbookDoc,"calcPr")[0]||workbookDoc.createElementNS(ns,"calcPr");
  calc.setAttribute("fullCalcOnLoad","1");calc.setAttribute("forceFullCalc","1");calc.setAttribute("calcMode","auto");
  if(!calc.parentNode)workbookDoc.documentElement.appendChild(calc);
@@ -822,7 +987,7 @@ async function buildNewQuoteWorkbook(){
  const template=sheet.getRow(12);
  const formulaByColumn={};
  for(let c=7;c<=14;c++)formulaByColumn[c]=formulaOf(template.getCell(c));
- const rows=selectedProducts.concat($("quoteMode").value==="both"?matches.map(m=>({...m.selected,qty:m.qty,service:true})):[]);
+ const rows=selectedProducts.concat($("quoteMode").value==="both"?matches.map(m=>({...m.selected,qty:m.qty,manualCost:checkedCost(m),service:true})):[]);
  for(let i=0;i<rows.length;i++){
   const item=rows[i],r=12+i,row=sheet.getRow(r),fob=Number(item.fob),smrp=Number(item.smrp),msrp=Number(item.msrp);
   row.hidden=false;
@@ -840,10 +1005,12 @@ async function buildNewQuoteWorkbook(){
    row.getCell(7).value=0;
    put(8,`G${r}/D${r}`,0);
    put(9,`D${r}-G${r}`,fob);
-   put(10,`I${r}/$J$1`,fob/1.14);
+   const amount=item.manualCost??fob/1.14;
+   put(10,costFormula(`I${r}/$J$1`,"O"+r,item.manualCost),amount);
+   serviceExtras(sheet,11,row,item.manualCost,`(N${r}-J${r})*C${r}`,(smrp-amount)*item.qty);
    put(14,`E${r}`,smrp);
-   put(11,`(N${r}-J${r})/N${r}`,(smrp-fob/1.14)/smrp);
-   row.getCell(12).value=null;
+   put(11,`(N${r}-J${r})/N${r}`,(smrp-amount)/smrp);
+   put(12,`(F${r}-E${r})/F${r}`,(msrp-smrp)/msrp);
    put(13,`(E${r}-N${r})/E${r}`,0);
   }else{
    const original=col=>formulaByColumn[col]?translateFormula(formulaByColumn[col],12,r):null;
@@ -911,7 +1078,7 @@ function editorRender(){
  for(const [type,id,label] of [["Product","editorProductRows","产品"],["Service","editorServiceRows","服务"]]){
   const query=$("editor"+type+"Search").value.trim().toLowerCase();
   const items=active.filter(x=>x.type===type&&(!query||(x.model+" "+(x.pn||"")).toLowerCase().includes(query)));
-  $(id).innerHTML=items.map(item=>'<tr><td>'+escapeHtml(item.model)+'</td><td>'+escapeHtml(item.pn||"")+'</td><td><input class="editor-row-qty" data-editor-qty="'+item.id+'" aria-label="'+label+' '+escapeHtml(item.model)+' 数量" type="number" min="1" step="1" value="'+item.qty+'"></td><td><button type="button" class="editor-delete" data-editor-delete="'+item.id+'">删除</button></td></tr>').join("")||'<tr><td colspan="4">'+(query?'没有匹配的'+label:'暂无'+label+'行。')+'</td></tr>';
+  $(id).innerHTML=items.map(item=>'<tr><td>'+escapeHtml(item.model)+'</td><td>'+escapeHtml(item.pn||"")+'</td><td><input class="editor-row-qty" data-editor-qty="'+item.id+'" aria-label="'+label+' '+escapeHtml(item.model)+' 数量" type="number" min="1" step="1" value="'+item.qty+'"></td>'+(type==="Service"?editorCostCells(item):"")+'<td><button type="button" class="editor-delete" data-editor-delete="'+item.id+'">删除</button></td></tr>').join("")||'<tr><td colspan="'+(type==="Service"?10:4)+'">'+(query?'没有匹配的'+label:'暂无'+label+'行。')+'</td></tr>';
  }
  const p=active.filter(x=>x.type==="Product").length,s=active.length-p;
  $("editorSummary").innerHTML='<span>文件：<strong>'+escapeHtml(editorFileName)+'</strong></span><span>产品：<strong>'+p+'</strong></span><span>服务：<strong>'+s+'</strong></span><span>合计：<strong>'+active.length+'</strong></span>';
@@ -939,7 +1106,7 @@ $("editorFile").addEventListener("change",async()=>{
    if(model===null||model===undefined||String(model).trim()==="")continue;
    const service=isServiceSku(model),type=service?"Service":"Product";
    if(!templates[type])templates[type]=r;
-   items.push({id:editorNextId++,sourceRow:r,type,model:String(model).trim(),pn:String(pn??"").trim(),qty:Math.max(1,Math.floor(cols.qty?num(mergedValue(ws,r,cols.qty))||1:1)),originalQty:Math.max(1,Math.floor(cols.qty?num(mergedValue(ws,r,cols.qty))||1:1)),deleted:false});
+   items.push({id:editorNextId++,sourceRow:r,type,...(service?readServiceCost(ws,row,cols,header):{}),model:String(model).trim(),pn:String(pn??"").trim(),qty:Math.max(1,Math.floor(cols.qty?num(mergedValue(ws,r,cols.qty))||1:1)),originalQty:Math.max(1,Math.floor(cols.qty?num(mergedValue(ws,r,cols.qty))||1:1)),deleted:false});
   }
   editorWb=wb;editorBuffer=buffer;editorFileName=file.name;editorHeader=header;editorCols=cols;editorItems=items;editorTemplates=templates;
   $("editorWorkspace").hidden=false;editorRefreshSkuOptions();editorRender();
@@ -975,7 +1142,7 @@ $("editorWorkspace").addEventListener("change",event=>{
  const item=editorItems.find(x=>x.id===Number(input.dataset.editorQty)),qty=Number(input.value);
  if(!item)return;
  if(!Number.isSafeInteger(qty)||qty<1){input.value=String(item.qty);editorMessage("数量必须为大于 0 的整数。",true);return}
- item.qty=qty;editorMessage("已更新 "+item.model+" 的数量，导出时生效。");
+ item.qty=qty;editorRender();editorMessage("已更新 "+item.model+" 的数量，导出时生效。");
 });
 for(const type of ["Product","Service"])$("editor"+type+"Sku").addEventListener("keydown",event=>{
  if(event.key==="Enter"){event.preventDefault();$("editorWorkspace").querySelector('[data-editor-add="'+type+'"]').click()}
@@ -993,7 +1160,7 @@ function editorSetXmlFormula(doc,row,column,formula){
  if(old)row.removeChild(old);
  row.appendChild(makeFormulaCell(doc,ref,style,formula));
 }
-let editorFrozen=0;
+
 function editorRecoverPrices(doc,rows,items){
  const c=editorCols;
  if([c.fob,c.smrp,c.msrp,c.support,c.supportPct,c.specialFob,c.landed,c.margin,c.discountPublic,c.discountSmrp,c.resellerPrice].some((v,i)=>v!==i+4))return;
@@ -1044,7 +1211,7 @@ function editorExpandShared(doc){
   const master=masters.get(f.getAttribute("si")),cell=f.parentNode;
   if(!master){
    if(!directChild(cell,"v")?.textContent)throw new Error(cell.getAttribute("r")+" 缺少共享公式和计算结果，请上传未损坏的原始报价。");
-   editorFrozen++;f.remove();continue;
+   throw new Error(cell.getAttribute("r")+" 的共享公式缺失，无法保留原公式，请使用未损坏的原报价。");
   }
   f.textContent=editorTranslate(master.body,master.ref,cell.getAttribute("r"));
   for(const attr of ["t","ref","si"])f.removeAttribute(attr);
@@ -1099,7 +1266,7 @@ async function editorBuildWorkbook(){
  const rows=Array.from(data.children).filter(x=>x.localName==="row"),rowByNum=new Map(rows.map(r=>[Number(r.getAttribute("r")),r]));
  const cols=editorCols,active=editorItems.filter(x=>!x.deleted),original=editorItems.filter(x=>x.sourceRow);
  if(!active.length)throw new Error("请至少保留一条明细。");
- editorFrozen=0;
+
  editorRecoverPrices(sheetDoc,rowByNum,original);
  const sharedCells=childrenNS(sheetDoc,"f").filter(f=>f.getAttribute("t")==="shared").map(f=>f.parentNode);
  editorExpandShared(sheetDoc);
@@ -1110,6 +1277,7 @@ async function editorBuildWorkbook(){
   if(count)list.setAttribute("count",count);else list.remove();
  }
  translateProductLabels(sheetDoc,rows,getSheet(editorWb,"Devis"),editorHeader,cols.model);
+ for(const item of original.filter(x=>!x.deleted&&x.type==="Service"))msXmlCost(sheetDoc,rows,editorHeader,rowByNum.get(item.sourceRow),item,cols);
  const packed=original.filter(x=>!x.deleted);
  for(const item of original.filter(x=>x.deleted))rowByNum.get(item.sourceRow)?.remove();
  for(const item of original.filter(x=>!x.deleted&&x.qty!==x.originalQty)){
@@ -1137,6 +1305,7 @@ async function editorBuildWorkbook(){
     for(const cached of Array.from(cell.children).filter(x=>x.localName==="v"))cell.removeChild(cached);
    }
   }
+  if(item.type==="Product"&&!editorTemplates.Product)for(const cell of childrenNS(row,"c"))if(["O","P"].includes(colLetterFromRef(cell.getAttribute("r"))))cell.remove();
   const p=item.catalog||priceRows.find(x=>x.sku===item.model);
   if(!p||![p.fob,p.smrp,p.msrp].every(v=>Number.isFinite(Number(v))&&Number(v)>0))throw new Error("新增项目价格缺失："+item.model);
   if(item.type==="Product"&&cols.margin&&!Number.isFinite(p.smrpMargin))throw new Error("缺少 SMRP margin："+item.model);
@@ -1153,7 +1322,11 @@ async function editorBuildWorkbook(){
    if(cols.landed&&cols.specialFob)editorSetXmlFormula(sheetDoc,row,cols.landed,colLetter(cols.specialFob)+targetNum+(Number(getSheet(editorWb,"Devis").getCell("J1").value)>0?"/$J$1":"/1.14"));
    if(cols.resellerPrice&&cols.smrp)editorSetXmlFormula(sheetDoc,row,cols.resellerPrice,colLetter(cols.smrp)+targetNum);
    if(cols.margin&&cols.resellerPrice&&cols.landed)editorSetXmlFormula(sheetDoc,row,cols.margin,"("+colLetter(cols.resellerPrice)+targetNum+"-"+colLetter(cols.landed)+targetNum+")/"+colLetter(cols.resellerPrice)+targetNum);
-   if(cols.discountPublic)editorSetXmlCell(sheetDoc,row,cols.discountPublic,"","inlineStr");
+   msXmlCost(sheetDoc,rows,editorHeader,row,item,cols);
+   if(cols.discountPublic&&cols.msrp&&cols.smrp){
+    const list=colLetter(cols.msrp)+targetNum,smrp=colLetter(cols.smrp)+targetNum;
+    editorSetXmlFormula(sheetDoc,row,cols.discountPublic,"IFERROR(("+list+"-"+smrp+")/"+list+",0)");
+   }
    if(cols.discountSmrp&&cols.smrp&&cols.resellerPrice)editorSetXmlFormula(sheetDoc,row,cols.discountSmrp,"("+colLetter(cols.smrp)+targetNum+"-"+colLetter(cols.resellerPrice)+targetNum+")/"+colLetter(cols.smrp)+targetNum);
   }else{
     if(!editorTemplates.Product){
@@ -1173,6 +1346,7 @@ async function editorBuildWorkbook(){
   cells.forEach(x=>row.appendChild(x));addSortedRow(data,row);packed.push({sourceRow:targetNum});
  }
  editorPack(sheetDoc,data,packed);
+ if(active.some(x=>x.type==="Service"))updateDimension(sheetDoc,editorHeader+active.length,colLetter(Math.max(16,cols.lastCol)));
  await editorResetChain(zip,workbookDoc,relsDoc);
  zip.file(sheetPath,xtext(sheetDoc));
  return await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}});
@@ -1185,7 +1359,7 @@ $("editorExportBtn").addEventListener("click",async()=>{
   a.href=url;a.download=editorFileName;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
   void usageEvent("export_edit");
-  editorMessage("导出完成，文件名保持为："+editorFileName+"。"+(editorFrozen?editorFrozen+" 个单元格缺少原共享公式，已保留为固定值，请核对价格。":""));
+  editorMessage("导出完成，文件名保持为："+editorFileName+"。");
  }catch(error){editorMessage(error.message||String(error),true)}
  finally{$("editorExportBtn").disabled=false}
 });
