@@ -60,11 +60,73 @@ function applyHeader(ws,editing=false){
  ws.getCell("G1").value=validatedRate();
 }
 function readHeader(ws){const fields={sipProject:"B1",sipFrom:"B3",sipTo:"B4",sipExchange:"G1"};for(const [id,ref] of Object.entries(fields)){const v=value(ws.getCell(ref));el(id).value=v instanceof Date?v.toISOString().slice(0,10):v==null?"":String(v)}if(!el("sipExchange").value)el("sipExchange").value="1.14"}
+function costInput(item,defaultCost,price,qty,key){
+ const manual=item.manualCost;
+ const amount=manual??defaultCost;
+ const fixed=item.fixedMargin!=null;
+ if(fixed)price=amount/(1-item.fixedMargin);
+ const margin=fixed?(item.fixedMargin*100).toFixed(2)+"%":profitText(amount,price,qty,true);
+ const label=Number.isFinite(defaultCost)?defaultCost.toFixed(2):"—";
+ return '<td style="min-width:148px"><input type="number" step="any" min="0" aria-label="Coût débarqué (€) · '+key+'" data-cost="'+key+'" data-base="'+defaultCost+'" data-price="'+price+'" data-count="'+qty+'" style="width:100px;min-width:84px" placeholder="'+label+'" value="'+(manual??'')+'"> <button type="button" data-cost-reset title="恢复原成本" aria-label="恢复原成本">↺</button></td><td data-profit>'+profitText(amount,price,qty,false)+'</td><td data-margin>'+margin+'</td><td data-sale>'+(Number.isFinite(price)?money(price):"—")+'</td><td>'+(fixed?"固定 Margin":"固定售价")+'</td>';
+}
+function profitText(cost,price,qty,percent){
+ if(!Number.isFinite(cost)||!Number.isFinite(price)||price<0||percent&&price===0)return '—';
+ return percent?((price-cost)*100/price).toFixed(2)+'%':money((price-cost)*qty);
+}
+function bindCosts(body,lookup){
+ function change(field){
+  const item=lookup(field.dataset.cost);if(!item)return;
+  const value=field.value===""?null:field.valueAsNumber;
+  item.manualCost=field.validity.badInput||value<0?NaN:value;
+  field.setCustomValidity(Number.isNaN(item.manualCost)?"请输入不小于零的成本":"");
+  const row=field.closest("tr");
+  const amount=item.manualCost??Number(field.dataset.base),fixed=item.fixedMargin!=null;
+  const price=fixed?amount/(1-item.fixedMargin):Number(field.dataset.price);
+  row.querySelector("[data-sale]").textContent=Number.isFinite(price)?money(price):"—";
+  row.querySelector("[data-profit]").textContent=profitText(amount,price,Number(field.dataset.count),false);
+  row.querySelector("[data-margin]").textContent=fixed?(item.fixedMargin*100).toFixed(2)+"%":profitText(amount,price,1,true);
+  const discount=row.querySelector("[data-discount]");
+  if(discount&&Number(field.dataset.price)>0)discount.textContent=((1-price/Number(field.dataset.price))*100).toFixed(2)+"%";
+ }
+ body.addEventListener("input",e=>{if(e.target.dataset.cost!==undefined)change(e.target)});
+ body.addEventListener("click",e=>{if(e.target.closest("[data-cost-reset]")){const field=e.target.closest("tr").querySelector("[data-cost]");field.value="";change(field)}});
+}
+function checkedCost(item){
+ const v=item.manualCost;
+ if(v!=null&&(!Number.isFinite(v)||v<0))throw new Error("Coût débarqué 必须是不小于零的数字。");
+ return v;
+}
+const overrideTitle="Coût saisi (€)",profitTitle="Marge totale (€)";
+function originalCost(formula,ref){
+ const prefix="IF(ISNUMBER("+ref+"),"+ref+",";
+ return formula?.startsWith(prefix)&&formula.endsWith(")")?formula.slice(prefix.length,-1):formula;
+}
+function costFormula(base,ref,amount){
+ return amount==null?base:"IF(ISNUMBER("+ref+"),"+ref+","+base+")";
+}
+function serviceExtras(sheet,header,row,amount,formula,result){
+ const start=13;
+ for(const [i,title] of [overrideTitle,profitTitle].entries()){
+  const h=sheet.getRow(header).getCell(start+i);
+  if(h.value!=null&&h.value!==title)throw new Error("成本或毛利列已有其他内容，请检查模板。");
+  h.value=title;h.style=JSON.parse(JSON.stringify(sheet.getRow(header).getCell(start-1).style));
+  sheet.getColumn(start+i).width=21;
+  const c=row.getCell(start+i);c.style=JSON.parse(JSON.stringify(row.getCell(start-1).style));
+  c.value=i?{formula,result}:amount??null;
+ }
+}
+
+function sipCostCells(p,x,i,editing){
+ const price=Number(x.reseller)/rate();
+ return costInput(p,(Number(x.fob)-number(x.support))/rate(),price,p.qty,i);
+}
+bindCosts(el("sipServiceRows"),key=>state.products[+key]);
+bindCosts(el("sipEditServices"),key=>state.editServices[+key]);
 function render(){
  if(!el("sipProductRows"))return;
  const term=Number(el("sipTerm").value),r=rate();
  el("sipProductRows").innerHTML=state.products.map((p,i)=>{const q=quoteProduct(p,r);return '<tr><td><button data-remove-product="'+i+'">删除</button></td><td>'+safe(p.sku)+'</td><td>'+safe(p.pn)+'</td><td><input data-product-qty="'+i+'" type="number" min="1" value="'+p.qty+'"></td><td>'+money(p.fob)+'</td><td>'+money(p.smrp)+'</td><td>'+money(q.supportPct*100)+'%</td><td><input data-support="'+i+'" type="number" step="0.01" value="'+p.support+'"></td><td>'+money(q.special)+'</td><td>'+money(q.landing)+'</td><td><input data-margin="'+i+'" type="number" min="0" max="99" step="0.1" value="'+(p.margin*100)+'"></td><td>'+money(q.discount*100)+'%</td><td>'+money(q.reseller)+'</td></tr>'}).join("");
- el("sipServiceRows").innerHTML=state.products.map((p,i)=>{const x=p.noService?null:serviceFor(p,p.term||term);return p.noService?'<tr><td><button data-restore-service="'+i+'">恢复</button></td><td colspan="7">'+safe(p.sku)+' 的 AMS 已移除</td></tr>':x?'<tr><td><button data-remove-service="'+i+'">删除</button></td><td>'+safe(x.sku)+'</td><td>'+safe(x.pn)+'</td><td><select data-service-term="'+i+'">'+[1,2,3].map(t=>'<option value="'+t+'"'+(t===x.term?' selected':'')+'>'+t+' 年</option>').join("")+'</select></td><td>'+p.qty+'</td><td>'+money(x.fob)+'</td><td>'+money(number(x.reseller)/r)+'</td><td>'+money(number(x.reseller)/r)+'</td></tr>':'<tr><td>—</td><td colspan="7">'+safe(p.sku)+' 未找到 '+(p.term||term)+' 年 AMS，请核对或在编辑模式手动添加</td></tr>'}).join("");
+ el("sipServiceRows").innerHTML=state.products.map((p,i)=>{const x=p.noService?null:serviceFor(p,p.term||term);return p.noService?'<tr><td><button data-restore-service="'+i+'">恢复</button></td><td colspan="11">'+safe(p.sku)+' 的 AMS 已移除</td></tr>':x?'<tr><td><button data-remove-service="'+i+'">删除</button></td><td>'+safe(x.sku)+'</td><td>'+safe(x.pn)+'</td><td><select data-service-term="'+i+'">'+[1,2,3].map(t=>'<option value="'+t+'"'+(t===x.term?' selected':'')+'>'+t+' 年</option>').join("")+'</select></td><td>'+p.qty+'</td>'+sipCostCells(p,x,i,false)+'<td>'+money(x.fob)+'</td><td>'+money(number(x.reseller)/r)+'</td></tr>':'<tr><td>—</td><td colspan="11">'+safe(p.sku)+' 未找到 '+(p.term||term)+' 年 AMS，请核对或在编辑模式手动添加</td></tr>'}).join("");
 }
 function dateName(){const p=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=t=>p.find(x=>x.type===t).value;return v("year")+v("month")+v("day")}
 function download(buffer,name){const blob=new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -79,16 +141,21 @@ function fillProduct(row,p,exchange){
  row.getCell(10).value=number(p.margin);row.getCell(11).value={formula:"IFERROR((E"+n+"-L"+n+")/E"+n+",0)",result:q.discount};
  row.getCell(12).value={formula:"IFERROR(I"+n+"/(1-J"+n+"),0)",result:q.reseller}
 }
-function fillService(row,x,qty,exchange){
+function fillService(row,x,qty,exchange,header=9){
  if(!(x.fob>0&&x.reseller>0)||!Number.isSafeInteger(Number(qty))||qty<1)throw new Error(x.sku+" 的数量或服务价格无效");
- const n=row.number,reseller=number(x.reseller)/exchange,landed=number(x.fob)/exchange,list=reseller;
+ const n=row.number,landed=checkedCost(x)??(number(x.fob)-number(x.support))/exchange,reseller=x.fixedMargin!=null?landed/(1-x.fixedMargin):number(x.reseller)/exchange,list=reseller;
  row.getCell(1).value=x.sku;row.getCell(2).value=x.pn;row.getCell(3).value=Number(qty);
- row.getCell(4).value=number(x.fob);row.getCell(5).value={formula:"L"+n,result:list};row.getCell(6).value=0;row.getCell(7).value=0;
- row.getCell(8).value={formula:"D"+n+"-G"+n,result:number(x.fob)};
- row.getCell(9).value={formula:"H"+n+"/$G$1",result:landed};
+ row.getCell(4).value=number(x.fob);row.getCell(5).value={formula:"L"+n,result:list};row.getCell(6).value={formula:"IFERROR(G"+n+"/D"+n+",0)",result:number(x.support)/x.fob};row.getCell(7).value=number(x.support);
+ row.getCell(8).value={formula:"D"+n+"-G"+n,result:number(x.fob)-number(x.support)};
+ row.getCell(9).value={formula:costFormula("H"+n+"/$G$1","M"+n,x.manualCost),result:landed};
  row.getCell(10).value={formula:"IFERROR((L"+n+"-I"+n+")/L"+n+",0)",result:reseller?(reseller-landed)/reseller:0};
  row.getCell(11).value={formula:"IFERROR((E"+n+"-L"+n+")/E"+n+",0)",result:list?(list-reseller)/list:0};
- row.getCell(12).value={formula:number(x.reseller)+"/$G$1",result:reseller}
+ row.getCell(12).value={formula:number(x.reseller)+"/$G$1",result:reseller};
+ if(x.fixedMargin!=null){
+  row.getCell(10).value=x.fixedMargin;
+  row.getCell(12).value={formula:"I"+n+"/(1-J"+n+")",result:reseller};
+ }
+ serviceExtras(row.worksheet,header,row,x.manualCost,"(L"+n+"-I"+n+")*C"+n,(reseller-landed)*qty);
 }
 async function templateBook(){
  await script("exceljs");const response=await fetch("./sip-template.base64");if(!response.ok)throw new Error("SIP 模板加载失败");
@@ -109,7 +176,7 @@ async function exportQuote(){
  const height=source.height;for(let r=10;r<=Math.max(ws.rowCount,9+state.products.length*2);r++){const row=ws.getRow(r);for(let c=1;c<=12;c++)row.getCell(c).value=null}
  const exchange=validatedRate();applyHeader(ws);let n=10;
  for(const p of state.products){let row=ws.getRow(n++);row.height=height;for(let c=1;c<=12;c++)row.getCell(c).style=JSON.parse(JSON.stringify(styles[c]));fillProduct(row,p,exchange)}
- const missing=[];for(const p of state.products){if(p.noService)continue;const x=serviceFor(p,p.term||el("sipTerm").value);if(!x){missing.push(p.sku);continue}let row=ws.getRow(n++);row.height=height;for(let c=1;c<=12;c++)row.getCell(c).style=JSON.parse(JSON.stringify(styles[c]));fillService(row,x,p.qty,exchange)}
+ const missing=[];for(const p of state.products){if(p.noService)continue;const x=serviceFor(p,p.term||el("sipTerm").value);if(!x){missing.push(p.sku);continue}let row=ws.getRow(n++);row.height=height;for(let c=1;c<=12;c++)row.getCell(c).style=JSON.parse(JSON.stringify(styles[c]));fillService(row,{...x,manualCost:p.manualCost},p.qty,exchange)}
  if(missing.length)throw new Error("这些产品没有所选年限的 AMS："+missing.join("、"));
  trimQuote(ws,n);
  for(const sheet of [...w.worksheets])if(sheet.name!=="cotation")w.removeWorksheet(sheet.id);
@@ -122,25 +189,38 @@ function parseExisting(ws){
  for(let r=header+1;r<=ws.rowCount;r++){const row=ws.getRow(r),sku=String(value(row.getCell(1))||"").trim();if(!sku)continue;
  const snapshot=[];for(let c=1;c<=12;c++)snapshot[c]=row.getCell(c).value;
  const item={sku,pn:String(value(row.getCell(2))||""),qty:Math.max(1,number(value(row.getCell(3)))||1),sourceRow:r,snapshot,support:number(value(row.getCell(7))),margin:number(value(row.getCell(10)))};
- if(/^AMS-/i.test(sku))services.push(item);else products.push(item)
+ if(/^AMS-/i.test(sku)){
+  const sale=String(row.getCell(12).formula||"").replace(/[\s$]/g,"").toUpperCase();
+  if(new RegExp("(^|[^A-Z])J"+r+"(?![0-9])").test(sale)){
+   if(value(row.getCell(10))==null||item.margin>=1)throw new Error("请检查第 "+r+" 行的 Margin");
+   item.fixedMargin=item.margin;
+  }
+  item.fob=number(value(row.getCell(4)));item.reseller=(number(value(row.getCell(12)))||number(value(row.getCell(5))))*(number(value(ws.getCell("G1")))||1.14);
+  if(value(ws.getRow(header).getCell(13))===overrideTitle&&value(row.getCell(13))!=null)item.manualCost=Number(value(row.getCell(13)));
+  services.push(item);
+ }else products.push(item)
  }return {products,services,header}
 }
 function renderEdit(){
  const filterProduct=norm(el("sipEditProductSearch").value),filterService=norm(el("sipEditServiceSearch").value);
  el("sipEditProducts").innerHTML=state.editProducts.map((p,i)=>({p,i})).filter(({p})=>!filterProduct||norm(p.sku+" "+p.pn).includes(filterProduct)).map(({p,i})=>'<tr><td><button data-edit-remove-product="'+i+'">删除</button></td><td>'+safe(p.sku)+'</td><td>'+safe(p.pn)+'</td><td><input data-edit-product-qty="'+i+'" type="number" min="1" value="'+p.qty+'"></td><td><input data-edit-support="'+i+'" type="number" step="0.01" value="'+p.support+'"></td><td><input data-edit-margin="'+i+'" type="number" step="0.1" value="'+(p.margin*100)+'"></td></tr>').join("");
- el("sipEditServices").innerHTML=state.editServices.map((p,i)=>({p,i})).filter(({p})=>!filterService||norm(p.sku+" "+p.pn).includes(filterService)).map(({p,i})=>'<tr><td><button data-edit-remove-service="'+i+'">删除</button></td><td>'+safe(p.sku)+'</td><td>'+safe(p.pn)+'</td><td><input data-edit-service-qty="'+i+'" type="number" min="1" value="'+p.qty+'"></td></tr>').join("")
+ el("sipEditServices").innerHTML=state.editServices.map((p,i)=>({p,i})).filter(({p})=>!filterService||norm(p.sku+" "+p.pn).includes(filterService)).map(({p,i})=>'<tr><td><button data-edit-remove-service="'+i+'">删除</button></td><td>'+safe(p.sku)+'</td><td>'+safe(p.pn)+'</td><td><input data-edit-service-qty="'+i+'" type="number" min="1" value="'+p.qty+'"></td>'+sipCostCells(p,p,i,true)+'</tr>').join("")
 }
+const valueFromSnapshot=v=>v?.result??v;
 async function exportEdit(){
  if(!state.original)throw new Error("请先上传已有 Devis");
  await script("exceljs");const w=new ExcelJS.Workbook();await w.xlsx.load(state.original);const ws=w.getWorksheet("cotation");if(!ws)throw new Error("找不到 cotation");
- const parsed=parseExisting(ws),kept=state.editProducts.concat(state.editServices);
+ const parsed=parseExisting(ws);
+ const managed=value(ws.getRow(parsed.header).getCell(13))===overrideTitle&&value(ws.getRow(parsed.header).getCell(14))===profitTitle;
+ if(!managed&&state.editServices.length&&[13,14].some(k=>ws.getColumn(k).values.some(v=>v!=null&&v!=="")))throw new Error("M/N 列已有其他内容，无法安全写入成本和毛利。");
+ const kept=state.editProducts.concat(state.editServices);
  if(!kept.length)throw new Error("请至少保留一条明细");
  const exchange=validatedRate(),previous=number(value(ws.getCell("G1")))||1.14;
  const start=parsed.header+1,source=parsed.products.concat(parsed.services);
  const snapshots=new Map();
  for(const p of source){
   const row=ws.getRow(p.sourceRow);
-  snapshots.set(p.sourceRow,{lookup:[4,5].map(c=>row.getCell(c).formula),height:row.height,styles:Array.from({length:12},(_,i)=>JSON.parse(JSON.stringify(row.getCell(i+1).style||{}))),fob:number(value(row.getCell(4))),smrp:number(value(row.getCell(5))),reseller:number(value(row.getCell(12)))});
+  snapshots.set(p.sourceRow,{formulas:Array.from({length:12},(_,i)=>row.getCell(i+1).formula),height:row.height,styles:Array.from({length:12},(_,i)=>JSON.parse(JSON.stringify(row.getCell(i+1).style||{}))),fob:number(value(row.getCell(4))),smrp:number(value(row.getCell(5))),reseller:number(value(row.getCell(12)))});
  }
  const last=Math.max(start-1,...snapshots.keys()),end=Math.max(last,start+kept.length-1);
  for(let i=start;i<=end;i++){
@@ -150,21 +230,25 @@ async function exportEdit(){
  let dest=start;
  for(const p of kept){
   const old=snapshots.get(p.sourceRow),style=old||snapshots.values().next().value;
-  const row=ws.getRow(dest++);
+  const row=ws.getRow(dest++);if(managed){row.getCell(13).value=null;row.getCell(14).value=null}
   if(style){row.height=style.height;style.styles.forEach((v,i)=>row.getCell(i+1).style=JSON.parse(JSON.stringify(v)))}
   const item=old?{...p,fob:old.fob,smrp:old.smrp,reseller:(old.reseller||old.smrp)*previous}:p;
   if(!(item.fob>0)||!(item.smrp>0))throw new Error(p.sku+" 缺少价格，请先在 Excel 中重新计算并保存");
-  if(/^AMS-/i.test(p.sku))fillService(row,item,p.qty,exchange);
-  else{
-   fillProduct(row,item,exchange);
-   if(old)old.lookup.forEach((formula,i)=>{
-    if(!formula||!/^VLOOKUP\(\$?A\d+,/i.test(formula))return;
-    const cell=row.getCell(4+i);
-    cell.value={formula:formula.replace(/^(VLOOKUP\(\$?A)\d+/i,(_,prefix)=>prefix+row.number),result:cell.value};
-   });
-  }
+  const service=/^AMS-/i.test(p.sku);
+  if(service)fillService(row,item,p.qty,exchange,parsed.header);
+  else fillProduct(row,item,exchange);
+  if(old)old.formulas.forEach((formula,i)=>{
+   const k=i+1;
+   if(!formula||k===3||(!service&&((k===7&&number(valueFromSnapshot(p.snapshot[7]))!==p.support)||(k===10&&number(valueFromSnapshot(p.snapshot[10]))!==p.margin))))return;
+   const target=row.getCell(k),cached=value(target);
+   let moved=formula.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\w.])(\$?[A-Z]{1,3})(\d+)(?![\w.!(])/g,
+    (token,col,r)=>col&&Number(r)===p.sourceRow?col+row.number:token);
+   if(service&&k===9)moved=costFormula(originalCost(moved,"M"+row.number),"M"+row.number,item.manualCost);
+   target.value={formula:moved,...(typeof cached==="number"?{result:cached}:{})};
+  });
  }
  if(dest<=ws.rowCount&&dest<=last){
+  if(managed)for(let j=dest;j<=last;j++){ws.getRow(j).getCell(13).value=null;ws.getRow(j).getCell(14).value=null}
   if(ws.rowCount===last||ws.getRows(last+1,ws.rowCount-last).every(row=>!row.actualCellCount))trimQuote(ws,dest);
   else for(let i=dest;i<=last;i++)for(let c=1;c<=12;c++)ws.getRow(i).getCell(c).value=null;
  }
@@ -181,19 +265,19 @@ function bind(){
  el("sipDeleteBtn")?.addEventListener("click",async()=>{if(!confirm("删除 SIP 价格表？删除后才能重新上传。"))return;try{await request("sip","DELETE");await refresh();priceStatus("SIP 价格表已删除")}catch(e){priceStatus(e.message,true)}});
  if(!el("sipQuoteMode"))return;
  document.querySelectorAll("[data-sip-mode]").forEach(b=>b.addEventListener("click",()=>{const edit=b.dataset.sipMode==="edit";el("sipQuoteMode").hidden=edit;el("sipEditMode").hidden=!edit;document.querySelectorAll("[data-sip-mode]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)))}));
- el("sipTerm").addEventListener("change",()=>{for(const p of state.products)p.term=Number(el("sipTerm").value);render()});el("sipExchange").addEventListener("change",render);
+ el("sipTerm").addEventListener("change",()=>{for(const p of state.products){if(p.term!==Number(el("sipTerm").value))p.manualCost=null;p.term=Number(el("sipTerm").value)}render()});el("sipExchange").addEventListener("input",()=>{render();renderEdit()});
  el("sipGlobalMargin").addEventListener("change",()=>{const v=Math.min(.99,Math.max(0,number(el("sipGlobalMargin").value))/100);state.products.forEach(p=>p.margin=v);state.editProducts.forEach(p=>p.margin=v);render();renderEdit()});
  el("sipAddProduct").addEventListener("click",()=>{const p=productFor(el("sipProductSearch").value);if(!p)return status("未找到产品，请从搜索结果选择",true);state.products.push({...p,qty:Math.max(1,Math.floor(number(el("sipQuantity").value)||1)),support:0,margin:Math.min(.99,Math.max(0,number(el("sipGlobalMargin").value))/100),term:Number(el("sipTerm").value)});el("sipProductSearch").value="";render();status("")});
  el("sipProductSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();el("sipAddProduct").click()}});
  el("sipProductRows").addEventListener("change",e=>{const t=e.target.dataset;if(t.productQty!==undefined)state.products[+t.productQty].qty=Math.max(1,Math.floor(number(e.target.value)||1));if(t.support!==undefined)state.products[+t.support].support=number(e.target.value);if(t.margin!==undefined)state.products[+t.margin].margin=Math.min(.99,Math.max(0,number(e.target.value))/100);render()});
  el("sipProductRows").addEventListener("click",e=>{const t=e.target.dataset;if(t.removeProduct!==undefined){state.products.splice(+t.removeProduct,1);render()}});
- el("sipServiceRows").addEventListener("change",e=>{if(e.target.dataset.serviceTerm!==undefined){state.products[+e.target.dataset.serviceTerm].term=number(e.target.value);render()}});
+ el("sipServiceRows").addEventListener("change",e=>{if(e.target.dataset.serviceTerm!==undefined){state.products[+e.target.dataset.serviceTerm].manualCost=null;state.products[+e.target.dataset.serviceTerm].term=number(e.target.value);render()}});
  el("sipServiceRows").addEventListener("click",e=>{if(e.target.dataset.removeService!==undefined){state.products[+e.target.dataset.removeService].noService=true;render()}if(e.target.dataset.restoreService!==undefined){state.products[+e.target.dataset.restoreService].noService=false;render()}});
  el("sipExport").addEventListener("click",()=>exportQuote().then(()=>{void usageEvent("export_quote");status("已导出 SIP 报价")}).catch(e=>status(e.message,true)));
  el("sipDevisFile").addEventListener("change",async()=>{try{const f=el("sipDevisFile").files[0];state.original=null;state.editProducts=[];state.editServices=[];renderEdit();if(!f)return;await script("exceljs");const buf=await f.arrayBuffer();const w=new ExcelJS.Workbook();await w.xlsx.load(buf);const sheet=w.getWorksheet("cotation");if(!sheet)throw new Error("找不到 cotation 工作表");const parsed=parseExisting(sheet);if(f!==el("sipDevisFile").files[0])return;state.original=buf;state.originalName=f.name;readHeader(sheet);state.editProducts=parsed.products;state.editServices=parsed.services;renderEdit();status("读取产品 "+parsed.products.length+" 项、服务 "+parsed.services.length+" 项",false,"sipEditStatus")}catch(e){status(e.message,true,"sipEditStatus")}});
  ["sipEditProductSearch","sipEditServiceSearch"].forEach(id=>el(id).addEventListener("input",renderEdit));
  el("sipEditAddProduct").addEventListener("click",()=>{const p=productFor(el("sipEditProductSku").value);if(!p)return status("未找到产品",true,"sipEditStatus");state.editProducts.push({...p,qty:Math.max(1,Math.floor(number(el("sipEditProductQty").value)||1)),support:0,margin:Math.min(.99,Math.max(0,number(el("sipGlobalMargin").value))/100)});renderEdit()});
- el("sipEditAddService").addEventListener("click",()=>{const p=serviceByText(el("sipEditServiceSku").value);if(!p)return status("未找到服务",true,"sipEditStatus");state.editServices.push({...p,qty:Math.max(1,Math.floor(number(el("sipEditServiceQty").value)||1))});renderEdit()});
+ el("sipEditAddService").addEventListener("click",()=>{const p=serviceByText(el("sipEditServiceSku").value);if(!p)return status("未找到服务",true,"sipEditStatus");state.editServices.push({...p,fixedMargin:state.editServices.find(x=>x.sourceRow)?.fixedMargin??null,qty:Math.max(1,Math.floor(number(el("sipEditServiceQty").value)||1))});renderEdit()});
  el("sipEditProducts").addEventListener("change",e=>{const t=e.target.dataset,p=state.editProducts[+(t.editProductQty??t.editSupport??t.editMargin)];if(t.editProductQty!==undefined)p.qty=Math.max(1,Math.floor(number(e.target.value)||1));if(t.editSupport!==undefined)p.support=number(e.target.value);if(t.editMargin!==undefined)p.margin=Math.min(.99,Math.max(0,number(e.target.value))/100);renderEdit()});
  el("sipEditServices").addEventListener("change",e=>{if(e.target.dataset.editServiceQty!==undefined){state.editServices[+e.target.dataset.editServiceQty].qty=Math.max(1,Math.floor(number(e.target.value)||1));renderEdit()}});
  el("sipEditProducts").addEventListener("click",e=>{if(e.target.dataset.editRemoveProduct!==undefined){state.editProducts.splice(+e.target.dataset.editRemoveProduct,1);renderEdit()}});
