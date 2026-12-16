@@ -97,25 +97,18 @@ function checkedCost(item){
  return v;
 }
 const overrideTitle="Coût saisi (€)",profitTitle="Marge totale (€)";
+function savedCost(formula){
+ const match=/^IF\(TRUE,([0-9.eE+-]+),([\s\S]+)\)$/i.exec(formula||"");
+ return match&&Number.isFinite(Number(match[1]))?{amount:Number(match[1]),base:match[2]}:null;
+}
 function originalCost(formula,ref){
  const prefix="IF(ISNUMBER("+ref+"),"+ref+",";
- return formula?.startsWith(prefix)&&formula.endsWith(")")?formula.slice(prefix.length,-1):formula;
+ if(formula?.startsWith(prefix)&&formula.endsWith(")"))return formula.slice(prefix.length,-1);
+ return savedCost(formula)?.base??formula;
 }
-function costFormula(base,ref,amount){
- return amount==null?base:"IF(ISNUMBER("+ref+"),"+ref+","+base+")";
+function costFormula(base,amount){
+ return amount==null?base:"IF(TRUE,"+amount+","+base+")";
 }
-function serviceExtras(sheet,header,row,amount,formula,result){
- const start=13;
- for(const [i,title] of [overrideTitle,profitTitle].entries()){
-  const h=sheet.getRow(header).getCell(start+i);
-  if(h.value!=null&&h.value!==title)throw new Error("成本或毛利列已有其他内容，请检查模板。");
-  h.value=title;h.style=JSON.parse(JSON.stringify(sheet.getRow(header).getCell(start-1).style));
-  sheet.getColumn(start+i).width=21;
-  const c=row.getCell(start+i);c.style=JSON.parse(JSON.stringify(row.getCell(start-1).style));
-  c.value=i?{formula,result}:amount??null;
- }
-}
-
 function sipCostCells(p,x,i,editing){
  const price=Number(x.reseller)/rate();
  return costInput(p,(Number(x.fob)-number(x.support))/rate(),price,p.qty,i);
@@ -147,7 +140,7 @@ function fillService(row,x,qty,exchange,header=9){
  row.getCell(1).value=x.sku;row.getCell(2).value=x.pn;row.getCell(3).value=Number(qty);
  row.getCell(4).value=number(x.fob);row.getCell(5).value={formula:"L"+n,result:list};row.getCell(6).value={formula:"IFERROR(G"+n+"/D"+n+",0)",result:number(x.support)/x.fob};row.getCell(7).value=number(x.support);
  row.getCell(8).value={formula:"D"+n+"-G"+n,result:number(x.fob)-number(x.support)};
- row.getCell(9).value={formula:costFormula("H"+n+"/$G$1","M"+n,x.manualCost),result:landed};
+ row.getCell(9).value={formula:costFormula("H"+n+"/$G$1",x.manualCost),result:landed};
  row.getCell(10).value={formula:"IFERROR((L"+n+"-I"+n+")/L"+n+",0)",result:reseller?(reseller-landed)/reseller:0};
  row.getCell(11).value={formula:"IFERROR((E"+n+"-L"+n+")/E"+n+",0)",result:list?(list-reseller)/list:0};
  row.getCell(12).value={formula:number(x.reseller)+"/$G$1",result:reseller};
@@ -155,7 +148,6 @@ function fillService(row,x,qty,exchange,header=9){
   row.getCell(10).value=x.fixedMargin;
   row.getCell(12).value={formula:"I"+n+"/(1-J"+n+")",result:reseller};
  }
- serviceExtras(row.worksheet,header,row,x.manualCost,"(L"+n+"-I"+n+")*C"+n,(reseller-landed)*qty);
 }
 async function templateBook(){
  await script("exceljs");const response=await fetch("./sip-template.base64");if(!response.ok)throw new Error("SIP 模板加载失败");
@@ -197,6 +189,7 @@ function parseExisting(ws){
   }
   item.fob=number(value(row.getCell(4)));item.reseller=(number(value(row.getCell(12)))||number(value(row.getCell(5))))*(number(value(ws.getCell("G1")))||1.14);
   if(value(ws.getRow(header).getCell(13))===overrideTitle&&value(row.getCell(13))!=null)item.manualCost=Number(value(row.getCell(13)));
+  else item.manualCost=savedCost(row.getCell(9).formula)?.amount??null;
   services.push(item);
  }else products.push(item)
  }return {products,services,header}
@@ -212,7 +205,6 @@ async function exportEdit(){
  await script("exceljs");const w=new ExcelJS.Workbook();await w.xlsx.load(state.original);const ws=w.getWorksheet("cotation");if(!ws)throw new Error("找不到 cotation");
  const parsed=parseExisting(ws);
  const managed=value(ws.getRow(parsed.header).getCell(13))===overrideTitle&&value(ws.getRow(parsed.header).getCell(14))===profitTitle;
- if(!managed&&state.editServices.length&&[13,14].some(k=>ws.getColumn(k).values.some(v=>v!=null&&v!=="")))throw new Error("M/N 列已有其他内容，无法安全写入成本和毛利。");
  const kept=state.editProducts.concat(state.editServices);
  if(!kept.length)throw new Error("请至少保留一条明细");
  const exchange=validatedRate(),previous=number(value(ws.getCell("G1")))||1.14;
@@ -230,7 +222,7 @@ async function exportEdit(){
  let dest=start;
  for(const p of kept){
   const old=snapshots.get(p.sourceRow),style=old||snapshots.values().next().value;
-  const row=ws.getRow(dest++);if(managed){row.getCell(13).value=null;row.getCell(14).value=null}
+  const row=ws.getRow(dest++);
   if(style){row.height=style.height;style.styles.forEach((v,i)=>row.getCell(i+1).style=JSON.parse(JSON.stringify(v)))}
   const item=old?{...p,fob:old.fob,smrp:old.smrp,reseller:(old.reseller||old.smrp)*previous}:p;
   if(!(item.fob>0)||!(item.smrp>0))throw new Error(p.sku+" 缺少价格，请先在 Excel 中重新计算并保存");
@@ -243,12 +235,17 @@ async function exportEdit(){
    const target=row.getCell(k),cached=value(target);
    let moved=formula.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\w.])(\$?[A-Z]{1,3})(\d+)(?![\w.!(])/g,
     (token,col,r)=>col&&Number(r)===p.sourceRow?col+row.number:token);
-   if(service&&k===9)moved=costFormula(originalCost(moved,"M"+row.number),"M"+row.number,item.manualCost);
+   if(service&&k===9)moved=costFormula(originalCost(moved,"M"+row.number),item.manualCost);
    target.value={formula:moved,...(typeof cached==="number"?{result:cached}:{})};
   });
  }
+ if(managed){
+  for(let n=parsed.header;n<=ws.rowCount;n++)for(const k of [13,14]){
+   const cell=ws.getRow(n).getCell(k);cell.value=null;cell.style={};
+  }
+  for(const k of [13,14])ws.getColumn(k).width=undefined;
+ }
  if(dest<=ws.rowCount&&dest<=last){
-  if(managed)for(let j=dest;j<=last;j++){ws.getRow(j).getCell(13).value=null;ws.getRow(j).getCell(14).value=null}
   if(ws.rowCount===last||ws.getRows(last+1,ws.rowCount-last).every(row=>!row.actualCellCount))trimQuote(ws,dest);
   else for(let i=dest;i<=last;i++)for(let c=1;c<=12;c++)ws.getRow(i).getCell(c).value=null;
  }
