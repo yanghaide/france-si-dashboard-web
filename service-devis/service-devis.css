@@ -273,9 +273,6 @@ th,td{padding:7px 9px}
 .devis-ms .price-context > .status { grid-column: 1 / -1; margin: 0; }
 .devis-ms .price-admin > summary { color: var(--green-dark); cursor: pointer; font-size: 14px; font-weight: 650; }
 .devis-ms .price-admin .panel-head { margin-top: 10px; }
-.devis-ms .export-details { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
-.devis-ms .export-details summary { cursor: pointer; width: fit-content; }
-.devis-ms .export-details p { margin: 4px 0 0; }
 
 .devis-ms .quote-choice { margin-bottom: 0; }
 .devis-ms .quote-buttons { margin: 0; padding: 4px; gap: 4px; background: #eaf0ed; overflow: visible; }
@@ -407,3 +404,12 @@ th,td{padding:7px 9px}
   .devis-ms .quote-settings,
   .devis-ms .quote-service-controls:has(> .field:not([hidden])) { padding: 8px; }
 }
+
+.devis-ms .hero::after{pointer-events:none}
+.devis-ms .hero .workspace-heading{position:relative;z-index:1}
+.devis-ms .hero .eyebrow{margin-bottom:5px}
+.devis-ms .hero p{margin-top:8px;font-size:14px}
+.devis-ms .price-admin[hidden]{display:none}
+#msQuoteTools{min-width:0;border:0;padding:0;margin:0}
+#msQuoteTools:disabled .panel{background:#f6f7f7;filter:grayscale(1);color:#68736c}
+#msQuoteTools:disabled :is(input,select,button){cursor:not-allowed}
