@@ -14,6 +14,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .back{font-size:14px;color:#d1e9dc;text-decoration:none;border:1px solid #5a766a;padding:7px 12px;border-radius:8px}
 .back:hover{background:#ffffff1a}
 .wrap{max-width:1240px;margin:0 auto;padding:28px 26px 80px}
+.devis-ms .topbar-inner,.devis-ms .wrap{max-width:1600px}
 .hero{position:relative;overflow:hidden;border-radius:18px;background:linear-gradient(115deg,#0b3c31,#126b4e 70%,#208a61);color:#fff;padding:38px 44px;box-shadow:0 15px 36px #113f2c1b}
 .hero:after{content:"";position:absolute;width:300px;height:300px;border:1px solid #ffffff24;border-radius:50%;right:-65px;top:-130px;box-shadow:0 0 0 55px #ffffff0a,0 0 0 110px #ffffff07;pointer-events:none}
 .eyebrow{display:block;color:#a9e9c4;font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;margin-bottom:14px}
@@ -111,7 +112,8 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 .quote-buttons button[aria-pressed="true"],.quote-buttons .editor-mode-btn[aria-pressed="true"]{background:#fff;color:var(--green);border:0;box-shadow:0 1px 3px #1323371b}
 
 /* Keep quote tabs and editor controls close to their content. */
-#productSection{margin-top:0}
+#productSection{margin-top:12px}
+#productSection:not([hidden]) + .quote-service-controls:has(> .field:not([hidden])){margin-top:10px}
 .quote-choice{margin-bottom:-7px}
 .editor-group{margin:12px 0}
 .editor-group-head{margin-bottom:5px;gap:8px}
