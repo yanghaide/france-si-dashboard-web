@@ -4,23 +4,32 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>服务 Devis 生成器 · Yealink</title>
 <meta name="description" content="使用当前价格表生成产品、服务或产品加服务 Devis 报价。">
-<link rel="stylesheet" href="./service-devis.css?v=20261216-ms-workspace2"><link rel="stylesheet" href="./sip.css?v=compact-fields-3"></head>
+<link rel="stylesheet" href="./service-devis.css?v=ms-banner-4"><link rel="stylesheet" href="./sip.css?v=compact-fields-3"></head>
 <body class="devis-ms">
 <header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>Service Devis</span></a><div class="topbar-actions"><a class="back" href="/">返回 SI 看板</a><a class="back" id="devisLogLink" href="./log.html" hidden>Log</a><button id="logout" type="button">退出登录</button></div></div></header>
 <p id="accessError" class="status error" hidden style="max-width:900px;margin:30px auto">正在验证访问权限…</p>
 <main class="wrap" hidden>
+<section class="hero" aria-labelledby="pageTitle">
 <div class="workspace-heading">
-  <h1 id="pageTitle">Devis 报价生成器</h1>
-  <nav class="sip-switch" aria-label="报价产品线"><a class="active" aria-current="page" href="./">MS</a><a href="./sip.html">SIP Phone</a></nav>
+<div><span class="eyebrow">Yealink France · Service quoting</span><h1 id="pageTitle">Devis 报价生成器</h1></div>
+<nav class="sip-switch" aria-label="报价产品线"><a class="active" aria-current="page" href="./">MS</a><a href="./sip.html">SIP Phone</a></nav>
 </div>
-<p class="workspace-notice" role="note">导出前请核对产品、服务、数量和价格。</p>
+<p role="note">导出前请核对产品、服务、数量和价格。</p>
+</section>
+<details hidden class="panel price-admin" aria-labelledby="priceTitle">
+<summary>管理 MS 价格表</summary>
+<div class="panel-head"><div><h2 id="priceTitle">MS 价格表</h2><p>当前文件：<strong id="priceName">正在读取…</strong></p></div></div>
+<div class="controls"><div class="field"><label for="priceFile">上传含 Price / AMS / PrimeCare 的价格表 Excel</label><input id="priceFile" type="file" accept=".xlsx,.xlsm"><div class="hint">工作表名称：Price、Warranty-AMS(new)、Partner PrimeCare。</div></div></div>
+<div class="actions"><button id="uploadPriceBtn" type="button">上传到数据库</button><button id="deletePriceBtn" class="secondary" type="button" disabled>删除当前价格表</button></div>
+<div id="priceStatus" class="status" role="status" aria-live="polite"></div>
+</details> 
 <section class="panel price-context" aria-labelledby="uploadTitle">
   <div><h2 id="uploadTitle">当前 MS 价格表</h2><strong id="visiblePriceName">正在读取…</strong></div>
   <a class="template-link" id="downloadDevisTemplate" href="./devis-blank-template.base64?v=20261215-qa" download="Devis_Template.xlsx">下载 Excel 模板</a>
   <div id="templateDownloadStatus" class="status" role="status" aria-live="polite"></div>
-  <details class="export-details"><summary>导出时的 Contact 栏</summary><p>导出报价单时，系统会在空白的 Contact 栏自动填入登录账号的姓名，已有内容保持不变。如需在姓名后加上职位等自定义后缀，请联系我（Yanghai）。</p></details>
 </section>
 
+<fieldset id="msQuoteTools" aria-label="MS 报价" disabled>
 <section class="panel" aria-labelledby="optionsTitle">
 <div class="panel-head"><div><h2 id="optionsTitle">设置报价内容</h2><p id="optionsSubtitle">先选择报价类型，再添加产品或上传客户 Devis</p></div></div>
 <div class="controls">
@@ -77,13 +86,8 @@
 
 
 
-<details class="panel price-admin" aria-labelledby="priceTitle">
-<summary>管理 MS 价格表</summary>
-<div class="panel-head"><div><h2 id="priceTitle">MS 价格表</h2><p>当前文件：<strong id="priceName">正在读取…</strong></p></div></div>
-<div class="controls"><div class="field"><label for="priceFile">上传含 Price / AMS / PrimeCare 的价格表 Excel</label><input id="priceFile" type="file" accept=".xlsx,.xlsm"><div class="hint">工作表名称：Price、Warranty-AMS(new)、Partner PrimeCare。</div></div></div>
-<div class="actions"><button id="uploadPriceBtn" type="button">上传到数据库</button><button id="deletePriceBtn" class="secondary" type="button" disabled>删除当前价格表</button></div>
-<div id="priceStatus" class="status" role="status" aria-live="polite"></div>
-</details>
+
+</fieldset>
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
-<script src="./service-devis.js?v=20261216-service-margin1"></script></body></html>
+<script src="./service-devis.js?v=ms-banner-4"></script></body></html>
