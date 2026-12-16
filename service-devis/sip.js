@@ -60,36 +60,54 @@ function applyHeader(ws,editing=false){
  ws.getCell("G1").value=validatedRate();
 }
 function readHeader(ws){const fields={sipProject:"B1",sipFrom:"B3",sipTo:"B4",sipExchange:"G1"};for(const [id,ref] of Object.entries(fields)){const v=value(ws.getCell(ref));el(id).value=v instanceof Date?v.toISOString().slice(0,10):v==null?"":String(v)}if(!el("sipExchange").value)el("sipExchange").value="1.14"}
-function costInput(item,defaultCost,price,qty,key){
- const manual=item.manualCost;
- const amount=manual??defaultCost;
- const fixed=item.fixedMargin!=null;
- if(fixed)price=amount/(1-item.fixedMargin);
- const margin=fixed?(item.fixedMargin*100).toFixed(2)+"%":profitText(amount,price,qty,true);
- const label=Number.isFinite(defaultCost)?defaultCost.toFixed(2):"—";
- return '<td style="min-width:148px"><input type="number" step="any" min="0" aria-label="Coût débarqué (€) · '+key+'" data-cost="'+key+'" data-base="'+defaultCost+'" data-price="'+price+'" data-count="'+qty+'" style="width:100px;min-width:84px" placeholder="'+label+'" value="'+(manual??'')+'"> <button type="button" data-cost-reset title="恢复原成本" aria-label="恢复原成本">↺</button></td><td data-profit>'+profitText(amount,price,qty,false)+'</td><td data-margin>'+margin+'</td><td data-sale>'+(Number.isFinite(price)?money(price):"—")+'</td><td>'+(fixed?"固定 Margin":"固定售价")+'</td>';
+function checkedMargin(item){
+ const value=item.serviceMargin;
+ if(value!=null&&(!Number.isFinite(value)||value<0||value>=1))throw new Error("服务 Margin 必须大于等于 0% 且小于 100%。");
+ return value;
 }
-function profitText(cost,price,qty,percent){
- if(!Number.isFinite(cost)||!Number.isFinite(price)||price<0||percent&&price===0)return '—';
- return percent?((price-cost)*100/price).toFixed(2)+'%':money((price-cost)*qty);
+function marginState(item,cost,price){
+ const fixed=item.serviceMargin??item.fixedMargin;
+ return {cost,price:fixed==null?price:cost/(1-fixed),margin:fixed??(price>0?1-cost/price:NaN)};
 }
-function bindCosts(body,lookup){
- function change(field){
-  const item=lookup(field.dataset.cost);if(!item)return;
-  const value=field.value===""?null:field.valueAsNumber;
-  item.manualCost=field.validity.badInput||value<0?NaN:value;
-  field.setCustomValidity(Number.isNaN(item.manualCost)?"请输入不小于零的成本":"");
-  const row=field.closest("tr");
-  const amount=item.manualCost??Number(field.dataset.base),fixed=item.fixedMargin!=null;
-  const price=fixed?amount/(1-item.fixedMargin):Number(field.dataset.price);
-  row.querySelector("[data-sale]").textContent=Number.isFinite(price)?money(price):"—";
-  row.querySelector("[data-profit]").textContent=profitText(amount,price,Number(field.dataset.count),false);
-  row.querySelector("[data-margin]").textContent=fixed?(item.fixedMargin*100).toFixed(2)+"%":profitText(amount,price,1,true);
-  const discount=row.querySelector("[data-discount]");
-  if(discount&&Number(field.dataset.price)>0)discount.textContent=((1-price/Number(field.dataset.price))*100).toFixed(2)+"%";
+function marginInput(item,key,cost,price){
+ const q=marginState(item,cost,price);
+ const pct=n=>Number.isFinite(n)?Number((n*100).toFixed(6)):"";
+ return '<input type="number" min="0" step="any" style="width:96px;min-width:78px" aria-label="服务 Margin (%) '+key+'" data-service-margin="'+key+'" data-cost-base="'+cost+'" data-price-base="'+price+'" placeholder="'+pct(q.margin)+'" value="'+(item.serviceMargin==null?"":pct(item.serviceMargin))+'">';
+}
+function bindServiceMargin(id,prefix,rows,lookup,draw){
+ const get=id=>document.getElementById(id),box=get(prefix+"Value");
+ function parse(input){
+  const value=input.valueAsNumber;
+  const ok=Number.isFinite(value)&&value>=0&&value<100;
+  input.setCustomValidity(ok?"":"请输入 0 至小于 100 的百分数");
+  return ok?value/100:NaN;
  }
- body.addEventListener("input",e=>{if(e.target.dataset.cost!==undefined)change(e.target)});
- body.addEventListener("click",e=>{if(e.target.closest("[data-cost-reset]")){const field=e.target.closest("tr").querySelector("[data-cost]");field.value="";change(field)}});
+ function apply(reset){
+  const value=reset?null:parse(box);
+  if(Number.isNaN(value)){box.reportValidity();return}
+  const targets=rows();
+  if(!targets.length&&!reset){box.setCustomValidity("请先添加或匹配服务");box.reportValidity();return}
+  for(const item of targets)item.serviceMargin=value;
+  box.value="";box.setCustomValidity("");draw();
+ }
+ get(prefix+"Apply").addEventListener("click",()=>apply(false));
+ get(prefix+"Reset").addEventListener("click",()=>apply(true));
+ box.addEventListener("input",()=>box.setCustomValidity(""));
+ box.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();apply(false)}});
+ get(id).addEventListener("input",e=>{
+  const input=e.target,key=input.dataset.serviceMargin;if(key===undefined)return;
+  const item=lookup(+key);if(!item)return;
+  input.setCustomValidity("");
+  item.serviceMargin=input.value===""&&!input.validity.badInput?null:parse(input);
+  const row=input.closest("tr"),base=Number(input.dataset.priceBase);
+  const q=marginState(item,Number(input.dataset.costBase),base);
+  if(item.serviceMargin==null)input.placeholder=Number.isFinite(q.margin)?(100*q.margin).toFixed(2):"";
+  const set=(key,value)=>{const cell=row.querySelector("[data-"+key+"]");if(cell)cell.textContent=value};
+  set("sale",Number.isFinite(q.price)?money(q.price):"—");
+  set("service-smrp",Number.isFinite(q.price)?money(q.price):"—");
+  set("discount",base>0&&Number.isFinite(q.price)?((1-q.price/base)*100).toFixed(2)+"%":"—");
+  if(item.followsSale&&item.msrp>0)set("customer",((1-q.price/item.msrp)*100).toFixed(2)+"%");
+ });
 }
 function checkedCost(item){
  const v=item.manualCost;
@@ -109,17 +127,18 @@ function originalCost(formula,ref){
 function costFormula(base,amount){
  return amount==null?base:"IF(TRUE,"+amount+","+base+")";
 }
-function sipCostCells(p,x,i,editing){
- const price=Number(x.reseller)/rate();
- return costInput(p,(Number(x.fob)-number(x.support))/rate(),price,p.qty,i);
+function sipMarginCells(p,x,i,editing){
+ const cost=x.manualCost??(Number(x.fob)-number(x.support))/rate(),price=Number(x.reseller)/rate();
+ const sale=money(marginState(p,cost,price).price);
+ return '<td>'+marginInput(p,i,cost,price)+'</td>'+(editing?'':'<td>'+money(x.fob)+'</td>')+'<td data-sale>'+sale+'</td>'+(editing?'':'<td data-service-smrp>'+sale+'</td>');
 }
-bindCosts(el("sipServiceRows"),key=>state.products[+key]);
-bindCosts(el("sipEditServices"),key=>state.editServices[+key]);
+bindServiceMargin("sipServiceRows","sipMargin",()=>state.products.filter(p=>!p.noService&&serviceFor(p,p.term||el("sipTerm").value)),i=>state.products[i],render);
+bindServiceMargin("sipEditServices","sipEditMargin",()=>state.editServices,i=>state.editServices[i],renderEdit);
 function render(){
  if(!el("sipProductRows"))return;
  const term=Number(el("sipTerm").value),r=rate();
  el("sipProductRows").innerHTML=state.products.map((p,i)=>{const q=quoteProduct(p,r);return '<tr><td><button data-remove-product="'+i+'">删除</button></td><td>'+safe(p.sku)+'</td><td>'+safe(p.pn)+'</td><td><input data-product-qty="'+i+'" type="number" min="1" value="'+p.qty+'"></td><td>'+money(p.fob)+'</td><td>'+money(p.smrp)+'</td><td>'+money(q.supportPct*100)+'%</td><td><input data-support="'+i+'" type="number" step="0.01" value="'+p.support+'"></td><td>'+money(q.special)+'</td><td>'+money(q.landing)+'</td><td><input data-margin="'+i+'" type="number" min="0" max="99" step="0.1" value="'+(p.margin*100)+'"></td><td>'+money(q.discount*100)+'%</td><td>'+money(q.reseller)+'</td></tr>'}).join("");
- el("sipServiceRows").innerHTML=state.products.map((p,i)=>{const x=p.noService?null:serviceFor(p,p.term||term);return p.noService?'<tr><td><button data-restore-service="'+i+'">恢复</button></td><td colspan="11">'+safe(p.sku)+' 的 AMS 已移除</td></tr>':x?'<tr><td><button data-remove-service="'+i+'">删除</button></td><td>'+safe(x.sku)+'</td><td>'+safe(x.pn)+'</td><td><select data-service-term="'+i+'">'+[1,2,3].map(t=>'<option value="'+t+'"'+(t===x.term?' selected':'')+'>'+t+' 年</option>').join("")+'</select></td><td>'+p.qty+'</td>'+sipCostCells(p,x,i,false)+'<td>'+money(x.fob)+'</td><td>'+money(number(x.reseller)/r)+'</td></tr>':'<tr><td>—</td><td colspan="11">'+safe(p.sku)+' 未找到 '+(p.term||term)+' 年 AMS，请核对或在编辑模式手动添加</td></tr>'}).join("");
+ el("sipServiceRows").innerHTML=state.products.map((p,i)=>{const x=p.noService?null:serviceFor(p,p.term||term);return p.noService?'<tr><td><button data-restore-service="'+i+'">恢复</button></td><td colspan="8">'+safe(p.sku)+' 的 AMS 已移除</td></tr>':x?'<tr><td><button data-remove-service="'+i+'">删除</button></td><td>'+safe(x.sku)+'</td><td>'+safe(x.pn)+'</td><td><select data-service-term="'+i+'">'+[1,2,3].map(t=>'<option value="'+t+'"'+(t===x.term?' selected':'')+'>'+t+' 年</option>').join("")+'</select></td><td>'+p.qty+'</td>'+sipMarginCells(p,x,i,false)+'</tr>':'<tr><td>—</td><td colspan="8">'+safe(p.sku)+' 未找到 '+(p.term||term)+' 年 AMS，请核对或在编辑模式手动添加</td></tr>'}).join("");
 }
 function dateName(){const p=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=t=>p.find(x=>x.type===t).value;return v("year")+v("month")+v("day")}
 function download(buffer,name){const blob=new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -136,7 +155,8 @@ function fillProduct(row,p,exchange){
 }
 function fillService(row,x,qty,exchange,header=9){
  if(!(x.fob>0&&x.reseller>0)||!Number.isSafeInteger(Number(qty))||qty<1)throw new Error(x.sku+" 的数量或服务价格无效");
- const n=row.number,landed=checkedCost(x)??(number(x.fob)-number(x.support))/exchange,reseller=x.fixedMargin!=null?landed/(1-x.fixedMargin):number(x.reseller)/exchange,list=reseller;
+ const fixed=checkedMargin(x)??x.fixedMargin;
+ const n=row.number,landed=checkedCost(x)??(number(x.fob)-number(x.support))/exchange,reseller=fixed!=null?landed/(1-fixed):number(x.reseller)/exchange,list=reseller;
  row.getCell(1).value=x.sku;row.getCell(2).value=x.pn;row.getCell(3).value=Number(qty);
  row.getCell(4).value=number(x.fob);row.getCell(5).value={formula:"L"+n,result:list};row.getCell(6).value={formula:"IFERROR(G"+n+"/D"+n+",0)",result:number(x.support)/x.fob};row.getCell(7).value=number(x.support);
  row.getCell(8).value={formula:"D"+n+"-G"+n,result:number(x.fob)-number(x.support)};
@@ -144,8 +164,8 @@ function fillService(row,x,qty,exchange,header=9){
  row.getCell(10).value={formula:"IFERROR((L"+n+"-I"+n+")/L"+n+",0)",result:reseller?(reseller-landed)/reseller:0};
  row.getCell(11).value={formula:"IFERROR((E"+n+"-L"+n+")/E"+n+",0)",result:list?(list-reseller)/list:0};
  row.getCell(12).value={formula:number(x.reseller)+"/$G$1",result:reseller};
- if(x.fixedMargin!=null){
-  row.getCell(10).value=x.fixedMargin;
+ if(fixed!=null){
+  row.getCell(10).value=fixed;
   row.getCell(12).value={formula:"I"+n+"/(1-J"+n+")",result:reseller};
  }
 }
@@ -168,7 +188,7 @@ async function exportQuote(){
  const height=source.height;for(let r=10;r<=Math.max(ws.rowCount,9+state.products.length*2);r++){const row=ws.getRow(r);for(let c=1;c<=12;c++)row.getCell(c).value=null}
  const exchange=validatedRate();applyHeader(ws);let n=10;
  for(const p of state.products){let row=ws.getRow(n++);row.height=height;for(let c=1;c<=12;c++)row.getCell(c).style=JSON.parse(JSON.stringify(styles[c]));fillProduct(row,p,exchange)}
- const missing=[];for(const p of state.products){if(p.noService)continue;const x=serviceFor(p,p.term||el("sipTerm").value);if(!x){missing.push(p.sku);continue}let row=ws.getRow(n++);row.height=height;for(let c=1;c<=12;c++)row.getCell(c).style=JSON.parse(JSON.stringify(styles[c]));fillService(row,{...x,manualCost:p.manualCost},p.qty,exchange)}
+ const missing=[];for(const p of state.products){if(p.noService)continue;const x=serviceFor(p,p.term||el("sipTerm").value);if(!x){missing.push(p.sku);continue}let row=ws.getRow(n++);row.height=height;for(let c=1;c<=12;c++)row.getCell(c).style=JSON.parse(JSON.stringify(styles[c]));fillService(row,{...x,serviceMargin:p.serviceMargin},p.qty,exchange)}
  if(missing.length)throw new Error("这些产品没有所选年限的 AMS："+missing.join("、"));
  trimQuote(ws,n);
  for(const sheet of [...w.worksheets])if(sheet.name!=="cotation")w.removeWorksheet(sheet.id);
@@ -197,7 +217,7 @@ function parseExisting(ws){
 function renderEdit(){
  const filterProduct=norm(el("sipEditProductSearch").value),filterService=norm(el("sipEditServiceSearch").value);
  el("sipEditProducts").innerHTML=state.editProducts.map((p,i)=>({p,i})).filter(({p})=>!filterProduct||norm(p.sku+" "+p.pn).includes(filterProduct)).map(({p,i})=>'<tr><td><button data-edit-remove-product="'+i+'">删除</button></td><td>'+safe(p.sku)+'</td><td>'+safe(p.pn)+'</td><td><input data-edit-product-qty="'+i+'" type="number" min="1" value="'+p.qty+'"></td><td><input data-edit-support="'+i+'" type="number" step="0.01" value="'+p.support+'"></td><td><input data-edit-margin="'+i+'" type="number" step="0.1" value="'+(p.margin*100)+'"></td></tr>').join("");
- el("sipEditServices").innerHTML=state.editServices.map((p,i)=>({p,i})).filter(({p})=>!filterService||norm(p.sku+" "+p.pn).includes(filterService)).map(({p,i})=>'<tr><td><button data-edit-remove-service="'+i+'">删除</button></td><td>'+safe(p.sku)+'</td><td>'+safe(p.pn)+'</td><td><input data-edit-service-qty="'+i+'" type="number" min="1" value="'+p.qty+'"></td>'+sipCostCells(p,p,i,true)+'</tr>').join("")
+ el("sipEditServices").innerHTML=state.editServices.map((p,i)=>({p,i})).filter(({p})=>!filterService||norm(p.sku+" "+p.pn).includes(filterService)).map(({p,i})=>'<tr><td><button data-edit-remove-service="'+i+'">删除</button></td><td>'+safe(p.sku)+'</td><td>'+safe(p.pn)+'</td><td><input data-edit-service-qty="'+i+'" type="number" min="1" value="'+p.qty+'"></td>'+sipMarginCells(p,p,i,true)+'</tr>').join("")
 }
 const valueFromSnapshot=v=>v?.result??v;
 async function exportEdit(){
@@ -231,6 +251,7 @@ async function exportEdit(){
   else fillProduct(row,item,exchange);
   if(old)old.formulas.forEach((formula,i)=>{
    const k=i+1;
+   if(service&&p.serviceMargin!=null&&[10,12].includes(k))return;
    if(!formula||k===3||(!service&&((k===7&&number(valueFromSnapshot(p.snapshot[7]))!==p.support)||(k===10&&number(valueFromSnapshot(p.snapshot[10]))!==p.margin))))return;
    const target=row.getCell(k),cached=value(target);
    let moved=formula.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\w.])(\$?[A-Z]{1,3})(\d+)(?![\w.!(])/g,
