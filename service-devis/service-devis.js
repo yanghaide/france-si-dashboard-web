@@ -20,6 +20,7 @@ const msHeaderKeys={noprojet:"Project",nprojet:"Project",contact:"Contact",email
 const msParameters=["clientLevel","roomCount","extraDiscount","msExchange"];
 const msIds=[...new Set(Object.values(msHeaderKeys).map(key=>"ms"+key)),"msPromotion",...msParameters];
 const headerDrafts={new:{},service:{},edit:{}};
+$("msPromotion")?.addEventListener("input",()=>{headerDrafts[headerMode].promotionEdited=true});
 function msReadDate(v,ws){
  if(typeof v==="number")v=new Date((ws.workbook.properties.date1904?Date.UTC(1904,0,1):Date.UTC(1899,11,30))+Math.round(v)*86400000);
  if(v instanceof Date)return isNaN(v)?"":v.toISOString().slice(0,10);
@@ -48,6 +49,7 @@ function showHeader(mode,force=false){
   node.value=value;
   node.disabled=imported&&(msParameters.includes(id)||!!d.locked?.has(id));
  }
+ prefillMsFields();
 }
 function importHeader(mode,ws){
  const d=headerDrafts[mode];
@@ -57,12 +59,12 @@ function importHeader(mode,ws){
   function read(id,ref){
    const cell=ws.getCell(ref),v=cellVal(cell);
    if(cell.value==null||typeof cell.value==="string"&&!cell.value.trim())return;
-   locked.add(id);
+   if(id!=="msPromotion"||cell.formula)locked.add(id);
    let value=typeof v==="object"&&!(v instanceof Date)?(cell.formula?"="+cell.formula:""):String(v??"").trim();
    if(id==="msDate")value=msReadDate(v,ws)||value;
    if(id==="extraDiscount"&&typeof v==="number")value=String(+(v*100).toFixed(8));
    if(id==="extraDiscount")value=value.replace("%","").replace(",",".");
-   values[id]=value;
+   if(id!=="msPromotion"||!d.promotionEdited)values[id]=value;
   }
   for(let n=1;n<=Math.min(9,ws.rowCount);n++){
    const key=msHeaderKeys[compactHeaderText(cellVal(ws.getCell("A"+n)))];
@@ -71,7 +73,7 @@ function importHeader(mode,ws){
   }
   for(const [i,ref] of ["F1","F3","F6","J1"].entries())read(msParameters[i],ref);
  }
- headerDrafts[mode]={values:ws?values:{},locked,loaded:!!ws};
+ headerDrafts[mode]={values:ws?values:{},locked,loaded:!!ws,promotionEdited:!!ws&&d.promotionEdited};
  if(mode===headerMode)showHeader(mode,true);
 }
 
@@ -111,6 +113,7 @@ const priceStatus=(message,error=false)=>{const el=$("priceStatus");el.textConte
 // Start downloading spreadsheet components while permission and pricing requests run.
 void loadLibrary("exceljs").catch(()=>{});
 void loadLibrary("jszip").catch(()=>{});
+prefillMsFields();
 renderProducts();
 async function initOwner(){
  try{
@@ -1065,7 +1068,7 @@ function devisContactName(user,email){
  return local.split(/[._-]/).map(word=>word[0].toUpperCase()+word.slice(1)).join(" ");
 }
 // Use the same calendar day as the exported MS quotation filename.
-function fillDevisDefaults(ws,doc=null){
+function msDefaultFields(){
  let email="",user=null;
  try{
   const session=JSON.parse(localStorage.getItem("france-si-session")||"null");
@@ -1080,23 +1083,39 @@ function fillDevisDefaults(ws,doc=null){
  }catch{}
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
  const day=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+ return {msContact:devisContactName(user,email),msEmail:email,msDate:day.year+"-"+day.month+"-"+day.day,msValidity:"1 mois"};
+}
+function prefillMsFields(){
+ for(const [id,value] of Object.entries(msDefaultFields())){
+  const node=$(id);
+  if(node&&!node.disabled&&!node.value.trim())node.value=value;
+ }
+}
+function fillDevisDefaults(ws,doc=null){
+ const defaults=msDefaultFields();
  const input=id=>String($("ms"+id)?.value||"").trim();
- const date=input("Date")?new Date(input("Date")+"T00:00:00Z"):new Date(Date.UTC(+day.year,+day.month-1,+day.day));
- const fields={noprojet:input("Project"),nprojet:input("Project"),contact:input("Contact")||devisContactName(user,email),
- emaildecontact:input("Email")||email,distributer:input("Distributor"),distributeur:input("Distributor"),distributor:input("Distributor"),
- revendeur:input("Reseller"),ndesupport:input("Support"),date,validite:input("Validity")||"1 mois"};
+ const date=new Date((input("Date")||defaults.msDate)+"T00:00:00Z");
+ const fields={noprojet:input("Project"),nprojet:input("Project"),contact:input("Contact")||defaults.msContact,
+ emaildecontact:input("Email")||defaults.msEmail,distributer:input("Distributor"),distributeur:input("Distributor"),distributor:input("Distributor"),
+ revendeur:input("Reseller"),ndesupport:input("Support"),date,validite:input("Validity")||defaults.msValidity};
  const rows=doc?childrenNS(doc,"row"):[];
  const targets=[];
  for(let n=1;n<=Math.min(9,ws.rowCount);n++){
   const key=compactHeaderText(cellVal(ws.getCell("A"+n)));
   if(Object.hasOwn(fields,key)&&fields[key])targets.push([n,2,key,fields[key]]);
-  if(input("Promotion")&&compactHeaderText(cellVal(ws.getCell("D"+n)))==="politiquepromotionnelleexceptionnelle")
+  if((input("Promotion")||headerDrafts[headerMode].promotionEdited)&&compactHeaderText(cellVal(ws.getCell("D"+n)))==="politiquepromotionnelleexceptionnelle")
    targets.push([n,6,"promotion",input("Promotion")]);
  }
  for(const [n,col,key,value] of targets){
   const cell=ws.getCell(colLetter(col)+n),old=cell.value;
   if(cell.isMerged&&cell.master.address!==cell.address)continue;
-  if(old!=null&&(typeof old!=="string"||old.trim()!==""))continue;
+  const editPromotion=key==="promotion"&&headerDrafts[headerMode].promotionEdited&&!cell.formula;
+  if(!editPromotion&&old!=null&&(typeof old!=="string"||old.trim()!==""))continue;
+  if(key==="promotion"){
+   if(doc){
+    for(const rule of childrenNS(doc,"dataValidation"))if(rule.getAttribute("sqref")==="F"+n)rule.setAttribute("showErrorMessage","0");
+   }else if(cell.dataValidation)cell.dataValidation.showErrorMessage=false;
+  }
 
   if(!doc){
    cell.value=value;
