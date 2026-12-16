@@ -379,23 +379,17 @@ function checkedCost(item){
  return v;
 }
 const overrideTitle="Coût saisi (€)",profitTitle="Marge totale (€)";
+function savedCost(formula){
+ const match=/^IF\(TRUE,([0-9.eE+-]+),([\s\S]+)\)$/i.exec(formula||"");
+ return match&&Number.isFinite(Number(match[1]))?{amount:Number(match[1]),base:match[2]}:null;
+}
 function originalCost(formula,ref){
  const prefix="IF(ISNUMBER("+ref+"),"+ref+",";
- return formula?.startsWith(prefix)&&formula.endsWith(")")?formula.slice(prefix.length,-1):formula;
+ if(formula?.startsWith(prefix)&&formula.endsWith(")"))return formula.slice(prefix.length,-1);
+ return savedCost(formula)?.base??formula;
 }
-function costFormula(base,ref,amount){
- return amount==null?base:"IF(ISNUMBER("+ref+"),"+ref+","+base+")";
-}
-function serviceExtras(sheet,header,row,amount,formula,result){
- const start=header===11?15:13;
- for(const [i,title] of [overrideTitle,profitTitle].entries()){
-  const h=sheet.getRow(header).getCell(start+i);
-  if(h.value!=null&&h.value!==title)throw new Error("成本或毛利列已有其他内容，请检查模板。");
-  h.value=title;h.style=JSON.parse(JSON.stringify(sheet.getRow(header).getCell(start-1).style));
-  sheet.getColumn(start+i).width=21;
-  const c=row.getCell(start+i);c.style=JSON.parse(JSON.stringify(row.getCell(start-1).style));
-  c.value=i?{formula,result}:amount??null;
- }
+function costFormula(base,amount){
+ return amount==null?base:"IF(TRUE,"+amount+","+base+")";
 }
 function msRate(wb){
  const rate=Number(cellVal(wb&&getSheet(wb,"Devis")?.getCell("J1")));
@@ -431,7 +425,7 @@ function customerMargin(item){
 function readServiceCost(ws,row,c,header){
  const val=n=>n?cellVal(row.getCell(n)):null;
  const numberOr=(v,fallback)=>v!=null&&v!==""&&Number.isFinite(Number(v))?Number(v):fallback;
- const manual=cellVal(ws.getRow(header).getCell(15))===overrideTitle?numberOr(val(15),null):null;
+ const manual=cellVal(ws.getRow(header).getCell(15))===overrideTitle?numberOr(val(15),null):savedCost(c.landed&&row.getCell(c.landed).formula)?.amount??null;
  const fob=numberOr(val(c.specialFob),numberOr(val(c.fob),NaN)-numberOr(val(c.support),0));
  const rate=Number(cellVal(ws.getCell("J1")))||1.14;
  const formula=c.discountPublic?String(row.getCell(c.discountPublic).formula||"").replace(/[\s$]/g,"").toUpperCase():"";
@@ -456,27 +450,14 @@ function msXmlCost(doc,rows,header,row,item,c){
  if(!h||!c.landed||!c.resellerPrice||!c.qty||!c.margin)throw new Error("缺少成本、毛利率、数量或经销价列");
  const find=(r,k)=>childrenNS(r,"c").find(x=>x.getAttribute("r")===colLetter(k)+r.getAttribute("r"));
  const sort=r=>childrenNS(r,"c").sort((a,b)=>columnNumberFromLetters(colLetterFromRef(a.getAttribute("r")))-columnNumberFromLetters(colLetterFromRef(b.getAttribute("r")))).forEach(x=>r.appendChild(x));
- for(const [i,title] of [overrideTitle,profitTitle].entries()){
-  const col=15+i,existing=cellVal(ws.getRow(header).getCell(col));
-  if(existing!==title&&(existing||ws.getColumn(col).values.some(v=>v!=null&&v!=="")))throw new Error("O/P 列已有其他内容，无法安全写入成本和毛利。");
-  if(!existing&&!find(h,col)?.textContent){
-   editorSetXmlCell(doc,h,col,title,"inlineStr");
-   const style=find(h,c.resellerPrice)?.getAttribute("s");if(style)find(h,col).setAttribute("s",style);
-  }
- }
  const label=k=>colLetter(k)+n,price=label(c.resellerPrice),cost=label(c.landed);
  const f=directChild(find(row,c.landed)||{},"f")?.textContent;
  const base=originalCost(f,"O"+n)||((c.specialFob?label(c.specialFob):label(c.fob))+(Number(cellVal(ws.getCell("J1")))>0?"/$J$1":"/1.14"));
  if(item.sourceRow&&!directChild(find(row,c.resellerPrice)||{},"f")&&!directChild(find(row,c.resellerPrice)||{},"v")&&c.smrp)editorSetXmlFormula(doc,row,c.resellerPrice,label(c.smrp));
  if(amount!=null||base!==f){
-  if(!f&&item.sourceRow&&item.baseCost!=null&&Number.isFinite(item.baseCost)&&amount==null){
-   // A fixed original cost is itself the input for this imported row.
-   editorSetXmlCell(doc,row,15,item.baseCost);
-   editorSetXmlFormula(doc,row,c.landed,costFormula(base,"O"+n,item.baseCost));
-  }else editorSetXmlFormula(doc,row,c.landed,costFormula(base,"O"+n,amount));
+  const override=amount??(!f&&item.sourceRow&&Number.isFinite(item.baseCost)?item.baseCost:null);
+  editorSetXmlFormula(doc,row,c.landed,costFormula(base,override));
  }
- if(amount!=null)editorSetXmlCell(doc,row,15,amount);
- else if(f||!item.sourceRow)find(row,15)?.remove();
  const fixed=item.sourceRow?item.fixedMargin:defaultMargin(ws,header,c);
  if(fixed!=null){
   if(!item.sourceRow){
@@ -493,17 +474,26 @@ function msXmlCost(doc,rows,header,row,item,c){
    if(cell&&directChild(cell,"f")&&(amount!=null||base!==f))directChild(cell,"v")?.remove();
   }
  }
- editorSetXmlFormula(doc,row,16,"("+price+"-"+cost+")*"+label(c.qty));
- const style=find(row,c.landed)?.getAttribute("s");
- if(style)for(const k of [15,16])find(row,k)?.setAttribute("s",style);
- for(const col of childrenNS(doc,"col")){
-  if(Number(col.getAttribute("min"))>=15&&Number(col.getAttribute("max"))<=16){
-   col.setAttribute("width","21");col.setAttribute("customWidth","1");
+ sort(row);
+}
+function removeLegacyExtras(doc,ws,header,cols){
+ const h=ws.getRow(header);
+ if(cellVal(h.getCell(15))!==overrideTitle||cellVal(h.getCell(16))!==profitTitle)return;
+ for(const row of childrenNS(doc,"row")){
+  const n=Number(row.getAttribute("r"));if(n<header)continue;
+  for(const cell of childrenNS(row,"c")){
+   const col=colLetterFromRef(cell.getAttribute("r"));
+   if(col==="O"||col==="P"){cell.remove();continue}
+   const f=directChild(cell,"f");
+   if(f&&col===colLetter(cols.landed)&&f.textContent.startsWith("IF(ISNUMBER(O"+n+"),O"+n+",")){
+    const amount=cellVal(ws.getRow(n).getCell(15));
+    f.textContent=costFormula(originalCost(f.textContent,"O"+n),amount==null?null:checkedCost({manualCost:Number(amount)}));
+   }
   }
  }
- sort(h);sort(row);
+ const dim=childrenNS(doc,"dimension")[0];
+ if(dim)dim.setAttribute("ref",dim.getAttribute("ref").replace(/:P(\d+)$/,":N$1"));
 }
-
 function refreshResult(){
  const body=$("resultBody");body.innerHTML="";
  $("resultHead").innerHTML="<tr><th>操作</th><th>对应产品</th><th title=\"Nom du modèle（可切换期限）\" aria-label=\"Nom du modèle（可切换期限）\">Service SKU</th><th title=\"Référence produit\" aria-label=\"Référence produit\">Réf. produit</th><th>Quantité</th><th>Coût débarqué (€)</th><th>代理毛利 (€)</th><th>代理 Margin</th><th>Prix revendeur</th><th>定价方式</th><th>Reseller Margin</th><th title=\"Remise revendeur Base sur SMRP\" aria-label=\"Remise revendeur Base sur SMRP\">Remise SMRP</th><th>FOB standard</th><th>SMRP</th><th>Prix Public</th><th title=\"Support Yealink\" aria-label=\"Support Yealink\">Support YL</th><th title=\"% de soutien Yealink\" aria-label=\"% de soutien Yealink\">Soutien YL %</th><th>Special FOB</th></tr>";
@@ -954,10 +944,11 @@ async function buildWorkbookByXml(){
   cells.forEach(c=>row.appendChild(c));
   addSortedRow(dData,row);
  }
- updateDimension(devisDoc,Math.max(lastContentRow,chosenProducts.length?productStart+chosenProducts.length-1:0,includeServices&&matches.length?targetStart+matches.length-1:0),colLetter(Math.max(cols.lastCol,16)));
+ updateDimension(devisDoc,Math.max(lastContentRow,chosenProducts.length?productStart+chosenProducts.length-1:0,includeServices&&matches.length?targetStart+matches.length-1:0),colLetter(cols.lastCol));
  const calc=childrenNS(workbookDoc,"calcPr")[0]||workbookDoc.createElementNS(ns,"calcPr");
  calc.setAttribute("fullCalcOnLoad","1");calc.setAttribute("forceFullCalc","1");calc.setAttribute("calcMode","auto");
  if(!calc.parentNode)workbookDoc.documentElement.appendChild(calc);
+ removeLegacyExtras(devisDoc,sourceWs,headerNum,cols);
  translateProductLabels(devisDoc,dRows,sourceWs,headerNum,cols.model);
  await editorResetChain(zip,workbookDoc,relsDoc);
  zip.file(devisPath,xtext(devisDoc));
@@ -1006,8 +997,7 @@ async function buildNewQuoteWorkbook(){
    put(8,`G${r}/D${r}`,0);
    put(9,`D${r}-G${r}`,fob);
    const amount=item.manualCost??fob/1.14;
-   put(10,costFormula(`I${r}/$J$1`,"O"+r,item.manualCost),amount);
-   serviceExtras(sheet,11,row,item.manualCost,`(N${r}-J${r})*C${r}`,(smrp-amount)*item.qty);
+   put(10,costFormula(`I${r}/$J$1`,item.manualCost),amount);
    put(14,`E${r}`,smrp);
    put(11,`(N${r}-J${r})/N${r}`,(smrp-amount)/smrp);
    put(12,`(F${r}-E${r})/F${r}`,(msrp-smrp)/msrp);
@@ -1305,7 +1295,6 @@ async function editorBuildWorkbook(){
     for(const cached of Array.from(cell.children).filter(x=>x.localName==="v"))cell.removeChild(cached);
    }
   }
-  if(item.type==="Product"&&!editorTemplates.Product)for(const cell of childrenNS(row,"c"))if(["O","P"].includes(colLetterFromRef(cell.getAttribute("r"))))cell.remove();
   const p=item.catalog||priceRows.find(x=>x.sku===item.model);
   if(!p||![p.fob,p.smrp,p.msrp].every(v=>Number.isFinite(Number(v))&&Number(v)>0))throw new Error("新增项目价格缺失："+item.model);
   if(item.type==="Product"&&cols.margin&&!Number.isFinite(p.smrpMargin))throw new Error("缺少 SMRP margin："+item.model);
@@ -1346,7 +1335,7 @@ async function editorBuildWorkbook(){
   cells.forEach(x=>row.appendChild(x));addSortedRow(data,row);packed.push({sourceRow:targetNum});
  }
  editorPack(sheetDoc,data,packed);
- if(active.some(x=>x.type==="Service"))updateDimension(sheetDoc,editorHeader+active.length,colLetter(Math.max(16,cols.lastCol)));
+ removeLegacyExtras(sheetDoc,getSheet(editorWb,"Devis"),editorHeader,cols);
  await editorResetChain(zip,workbookDoc,relsDoc);
  zip.file(sheetPath,xtext(sheetDoc));
  return await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}});
