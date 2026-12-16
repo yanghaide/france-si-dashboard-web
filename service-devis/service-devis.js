@@ -956,21 +956,36 @@ async function buildWorkbookByXml(){
  zip.file(workbookPath,xtext(workbookDoc));
  return await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}});
 }
+function devisContactName(user,email){
+ const meta=user?.user_metadata||{};
+ const clean=v=>typeof v==="string"?v.trim().replace(/\s+/g," "):"";
+ const parts=[meta.given_name||meta.first_name,meta.family_name||meta.last_name].map(clean).filter(Boolean).join(" ");
+ for(const value of [meta.full_name,meta.name,meta.display_name,parts,user?.name]){
+  const name=clean(value);
+  if(name&&!name.includes("@"))return name;
+ }
+ const local=email.split("@")[0].split("+")[0];
+ if(!/^[\p{L}’']+(?:[._-][\p{L}’']+)+$/u.test(local))return "";
+ return local.split(/[._-]/).map(word=>word[0].toUpperCase()+word.slice(1)).join(" ");
+}
 // Use the same calendar day as the exported MS quotation filename.
 function fillDevisDefaults(ws,doc=null){
- let email="";
+ let email="",user=null;
  try{
   const session=JSON.parse(localStorage.getItem("france-si-session")||"null");
+  user=session?.user;
   email=String(session?.user?.email||session?.email||"").trim();
-  if(!email&&session?.access_token){
+  if((!email||!user?.user_metadata)&&session?.access_token){
    const part=session.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
-   email=String(JSON.parse(atob(part)).email||"").trim();
+   const claims=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part),c=>c.charCodeAt(0))));
+   if(!email)email=String(claims.email||"").trim();
+   if(!user?.user_metadata)user=claims;
   }
  }catch{}
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
  const day=Object.fromEntries(parts.map(p=>[p.type,p.value]));
  const date=new Date(Date.UTC(+day.year,+day.month-1,+day.day));
- const fields={emaildecontact:email,date,validite:"1 mois"};
+ const fields={contact:devisContactName(user,email),emaildecontact:email,date,validite:"1 mois"};
  const rows=doc?childrenNS(doc,"row"):[];
  for(let n=1;n<=Math.min(9,ws.rowCount);n++){
   const key=compactHeaderText(cellVal(ws.getCell("A"+n)));
