@@ -14,7 +14,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .back{font-size:14px;color:#d1e9dc;text-decoration:none;border:1px solid #5a766a;padding:7px 12px;border-radius:8px}
 .back:hover{background:#ffffff1a}
 .wrap{max-width:1240px;margin:0 auto;padding:28px 26px 80px}
-.devis-ms .topbar-inner,.devis-ms .wrap{max-width:1600px}
 .hero{position:relative;overflow:hidden;border-radius:18px;background:linear-gradient(115deg,#0b3c31,#126b4e 70%,#208a61);color:#fff;padding:38px 44px;box-shadow:0 15px 36px #113f2c1b}
 .hero:after{content:"";position:absolute;width:300px;height:300px;border:1px solid #ffffff24;border-radius:50%;right:-65px;top:-130px;box-shadow:0 0 0 55px #ffffff0a,0 0 0 110px #ffffff07;pointer-events:none}
 .eyebrow{display:block;color:#a9e9c4;font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;margin-bottom:14px}
@@ -112,8 +111,7 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 .quote-buttons button[aria-pressed="true"],.quote-buttons .editor-mode-btn[aria-pressed="true"]{background:#fff;color:var(--green);border:0;box-shadow:0 1px 3px #1323371b}
 
 /* Keep quote tabs and editor controls close to their content. */
-#productSection{margin-top:12px}
-#productSection:not([hidden]) + .quote-service-controls:has(> .field:not([hidden])){margin-top:10px}
+#productSection{margin-top:0}
 .quote-choice{margin-bottom:-7px}
 .editor-group{margin:12px 0}
 .editor-group-head{margin-bottom:5px;gap:8px}
@@ -209,4 +207,203 @@ th,td{padding:7px 9px}
 @media(pointer:coarse){
  :root{--devis-control:36px;--devis-cell:36px}
  .panel .actions>input:not([type=file]),.editor-group-head .editor-inline-add input,.editor-group-head .editor-group-search input{height:36px;min-height:36px}
+}
+
+/* MS quote workspace */
+.devis-ms {
+  --green: #126447;
+  --green-dark: #0b4736;
+  --ink: #172d28;
+  --muted: #4f645d;
+  --line: #d7e3dd;
+  --bg: #f2f6f4;
+  --ms-gutter: clamp(12px, 1.65vw, 32px);
+}
+.devis-ms .topbar { background: #102e27; }
+.devis-ms .topbar-inner {
+  max-width: none;
+  gap: 12px;
+  padding: 10px var(--ms-gutter);
+}
+.devis-ms .brand { color: #fff; white-space: nowrap; }
+.devis-ms .topbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.devis-ms .wrap { max-width: none; padding: 18px var(--ms-gutter) 44px; }
+.devis-ms .workspace-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+}
+.devis-ms .workspace-heading h1 { margin: 0; font-size: clamp(24px, 2.5vw, 34px); }
+.devis-ms .workspace-heading .sip-switch {
+  margin: 0;
+  border-color: var(--line);
+  background: #e6eee9;
+}
+.devis-ms .workspace-heading .sip-switch a { font-size: 14px; padding: 6px 14px; }
+.devis-ms .workspace-notice { margin: 6px 0 14px; color: var(--muted); font-size: 14px; }
+
+.devis-ms .panel { margin-top: 12px; padding: 14px clamp(10px, 1.2vw, 22px); border-radius: 10px; }
+.devis-ms .panel h2 { font-size: 18px; }
+.devis-ms .panel h3 { font-size: 16px; font-weight: 700; }
+.devis-ms .panel-head { margin-bottom: 10px; }
+.devis-ms .price-context {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 16px;
+  padding-block: 10px;
+}
+.devis-ms .price-context h2 { margin: 0 0 2px; color: var(--muted); font-size: 13px; }
+.devis-ms .price-context strong { overflow-wrap: anywhere; font-size: 14px; }
+.devis-ms .template-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--green-dark);
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.devis-ms .template-link:hover { background: var(--mint); }
+.devis-ms .price-context > .status { grid-column: 1 / -1; margin: 0; }
+.devis-ms .price-admin > summary { color: var(--green-dark); cursor: pointer; font-size: 14px; font-weight: 650; }
+.devis-ms .price-admin .panel-head { margin-top: 10px; }
+.devis-ms .export-details { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.devis-ms .export-details summary { cursor: pointer; width: fit-content; }
+.devis-ms .export-details p { margin: 4px 0 0; }
+
+.devis-ms .quote-choice { margin-bottom: 0; }
+.devis-ms .quote-buttons { margin: 0; padding: 4px; gap: 4px; background: #eaf0ed; overflow: visible; }
+.devis-ms .quote-buttons button,
+.devis-ms .quote-buttons .editor-mode-btn {
+  min-height: 34px;
+  padding-inline: 12px;
+  color: #344f45;
+  font-size: 14px;
+  font-weight: 600;
+}
+.devis-ms .quote-buttons button[aria-pressed="true"] { background: var(--green); color: #fff; box-shadow: none; }
+.devis-ms .quote-settings,
+.devis-ms .quote-service-controls:has(> .field:not([hidden])) {
+  padding: 10px;
+  border: 1px solid #e0eae4;
+  border-radius: 8px;
+  background: #f6faf7;
+}
+.devis-ms #productSection:not([hidden]) + .quote-service-controls:has(> .field:not([hidden])) { margin-top: 12px; }
+.devis-ms .quote-settings .field { min-width: 0; }
+.devis-ms .panel .field label { font-size: 14px; font-weight: 600; }
+
+.devis-ms #productSection { margin-top: 16px; }
+.devis-ms .product-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.devis-ms .product-toolbar h3 { flex: 0 0 auto; margin: 0; }
+.devis-ms .product-toolbar .actions { flex: 1 1 310px; min-width: 0; margin: 0; }
+.devis-ms .product-search-wrap { flex: 1 1 220px; min-width: 0; }
+.devis-ms .product-option { min-height: 42px; }
+.devis-ms .product-option span { min-width: 0; overflow-wrap: anywhere; }
+
+.devis-ms .ms-table-region {
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 8px;
+  overscroll-behavior-x: contain;
+  background: #fff;
+}
+.devis-ms .ms-table-region:focus-visible { outline-offset: 2px; }
+.devis-ms .ms-quote-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.devis-ms #productSection .ms-quote-table { min-width: 930px; }
+.devis-ms #serviceSection .ms-quote-table { min-width: 1090px; }
+.devis-ms :is(#productSection, #serviceSection) .ms-quote-table :is(th, td) {
+  padding: 7px 5px;
+  max-width: none;
+  min-width: 0;
+  line-height: 1.22;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.devis-ms .ms-quote-table th { background: #e8f2ec; color: #214b3a; }
+.devis-ms .ms-quote-table td { height: 40px; }
+.devis-ms .ms-quote-table tr:last-child > td { border-bottom: 0; }
+.devis-ms .ms-quote-table tbody tr:nth-child(even) td { background: #f7faf8; }
+.devis-ms .ms-quote-table tbody tr:hover td { background: #eef8f1; }
+.devis-ms :is(#productSection, #serviceSection) .ms-quote-table :is(th, td):first-child {
+  width: 46px;
+  padding-inline: 4px;
+  text-align: center;
+}
+.devis-ms :is(#productSection, #serviceSection) .ms-quote-table .quote-action button {
+  padding-inline: 3px !important;
+  white-space: nowrap;
+}
+.devis-ms #productSection .ms-quote-table th:nth-child(2) { width: clamp(120px, 12vw, 240px); }
+.devis-ms #productSection .ms-quote-table th:nth-child(3) { width: clamp(73px, 7.25vw, 112px); }
+.devis-ms #productSection .ms-quote-table th:nth-child(4) { width: clamp(58px, 6vw, 90px); }
+.devis-ms #serviceSection .ms-quote-table th:nth-child(2) { width: 102px; }
+.devis-ms #serviceSection .ms-quote-table th:nth-child(3) { width: clamp(130px, 13vw, 240px); }
+.devis-ms #serviceSection .ms-quote-table th:nth-child(4) { width: 70px; }
+.devis-ms #serviceSection .ms-quote-table th:nth-child(5) { width: 62px; }
+.devis-ms #serviceSection .ms-quote-table th:nth-child(7) { width: 76px; }
+.devis-ms #serviceSection .ms-quote-table th:nth-child(14) { width: 74px; }
+.devis-ms .ms-quote-table td :is(select, input) { min-width: 0; max-width: 100%; }
+.devis-ms .ms-quote-table td select { text-overflow: ellipsis; }
+.devis-ms .ms-quote-table td input { width: 100%; }
+.devis-ms #serviceSection .ms-quote-table td [data-service-margin] { min-width: 0 !important; }
+.devis-ms .quote-empty { display: none; margin: 0; padding: 14px 10px; color: var(--muted); font-size: 14px; }
+.devis-ms #productSection:has(#productBody:empty) .quote-empty { display: block; }
+.devis-ms .table-scroll-hint { display: none; margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+
+@media (max-width: 985px) {
+  .devis-ms #productSection:has(#productBody:not(:empty)) .table-scroll-hint { display: block; }
+}
+
+.devis-ms .editor-summary {
+  gap: 6px 14px;
+  margin: 12px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #f6faf7;
+}
+.devis-ms .editor-summary span { overflow-wrap: anywhere; }
+.devis-ms .editor-group .tablebox { max-width: 100%; }
+.devis-ms .editor-inline > .field { max-width: 640px; }
+.devis-ms .export { padding-inline: 14px; min-height: 36px; }
+.devis-ms .footer { margin-top: 16px; }
+
+@media (max-width: 1120px) {
+  .devis-ms :is(#productSection, #serviceSection) .ms-quote-table :is(th, td) { padding-inline: 3px; }
+  .devis-ms .ms-quote-table td:nth-child(n+3) { font-size: 12px; }
+}
+
+@media (max-width: 760px) {
+  .devis-ms .controls,
+  .devis-ms .grid,
+  .devis-ms .quote-settings { grid-template-columns: minmax(0, 1fr); }
+  .devis-ms .wrap { padding-top: 12px; }
+  .devis-ms .panel { padding: 12px 9px; }
+  .devis-ms .price-context { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .devis-ms .quote-buttons button,
+  .devis-ms .quote-buttons .editor-mode-btn { min-height: 36px; padding-inline: 8px; }
+  .devis-ms .product-toolbar { gap: 6px; }
+  .devis-ms .product-toolbar .actions { flex-wrap: nowrap; }
+  .devis-ms .editor-group-head .editor-group-search { flex-wrap: wrap; }
+  .devis-ms .quote-settings,
+  .devis-ms .quote-service-controls:has(> .field:not([hidden])) { padding: 8px; }
 }

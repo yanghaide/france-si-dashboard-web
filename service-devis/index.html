@@ -4,50 +4,44 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>服务 Devis 生成器 · Yealink</title>
 <meta name="description" content="使用当前价格表生成产品、服务或产品加服务 Devis 报价。">
-<link rel="stylesheet" href="./service-devis.css?v=20261216-wide-quote1"><link rel="stylesheet" href="./sip.css?v=compact-fields-3"></head>
+<link rel="stylesheet" href="./service-devis.css?v=20261216-ms-workspace2"><link rel="stylesheet" href="./sip.css?v=compact-fields-3"></head>
 <body class="devis-ms">
-<header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>Service Devis</span></a><div style="display:flex;align-items:center;gap:12px"><a class="back" href="/">返回 SI 看板</a><a class="back" id="devisLogLink" href="./log.html" hidden>Log</a><button id="logout" type="button">退出登录</button></div></div></header>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="/">YEALINK <span>Service Devis</span></a><div class="topbar-actions"><a class="back" href="/">返回 SI 看板</a><a class="back" id="devisLogLink" href="./log.html" hidden>Log</a><button id="logout" type="button">退出登录</button></div></div></header>
 <p id="accessError" class="status error" hidden style="max-width:900px;margin:30px auto">正在验证访问权限…</p>
 <main class="wrap" hidden>
-<section class="hero" aria-labelledby="pageTitle">
-<span class="eyebrow">Yealink France · Service quoting</span>
-<h1 id="pageTitle">Devis 报价生成器</h1>
-<p role="note"><strong>提示：报价由系统生成，导出前请人工核对产品、服务、数量及价格。</strong></p>
-<p>选择产品、服务或产品＋服务，核对匹配结果后导出 Devis。仅服务报价可上传客户文件，服务行会追加到原 Devis。</p>
-<div class="hero-chips"><span>产品与服务共用价格表</span><span>AMS / PrimeCare 可选服务</span><span>Excel 公式保留</span></div>
-</section>
-<div class="steps" aria-label="生成步骤"><div class="step"><b>1</b>确认价格表</div><div class="step"><b>2</b>选择报价类型并添加内容</div><div class="step"><b>3</b>核对报价并导出</div></div>
-
-<nav class="sip-switch" aria-label="报价产品线"><a class="active" aria-current="page" href="./">MS</a><a href="./sip.html">SIP Phone</a></nav>
-<section class="panel" aria-labelledby="priceTitle">
-<div class="panel-head"><span class="panel-num">价格</span><div><h2 id="priceTitle">MS 价格表</h2><p>当前文件：<strong id="priceName">正在读取…</strong></p></div></div>
-<div class="controls"><div class="field"><label for="priceFile">上传含 Price / AMS / PrimeCare 的价格表 Excel</label><input id="priceFile" type="file" accept=".xlsx,.xlsm"><div class="hint">工作表名称：Price、Warranty-AMS(new)、Partner PrimeCare。</div></div></div>
-<div class="actions"><button id="uploadPriceBtn" type="button">上传到数据库</button><button id="deletePriceBtn" class="secondary" type="button" disabled>删除当前价格表</button></div>
-<div id="priceStatus" class="status" role="status" aria-live="polite"></div>
-</section>
-<section class="panel" aria-labelledby="uploadTitle">
-<div class="panel-head"><span class="panel-num">01</span><div><h2 id="uploadTitle">当前价格表：</h2><p><strong id="visiblePriceName">正在读取…</strong></p><p class="hint">导出报价单时，系统会在空白的 Contact 栏自动填入登录账号的姓名，已有内容保持不变。如需在姓名后加上职位等自定义后缀，请联系我（Yanghai）。</p></div></div>
-<div class="actions"><a id="downloadDevisTemplate" href="./devis-blank-template.base64?v=20261215-qa" download="Devis_Template.xlsx" style="display:inline-block;color:#1660b8;text-decoration:underline;padding:8px 0">下载 Devis Excel 模板</a></div>
-<div id="templateDownloadStatus" class="status" role="status" aria-live="polite"></div>
+<div class="workspace-heading">
+  <h1 id="pageTitle">Devis 报价生成器</h1>
+  <nav class="sip-switch" aria-label="报价产品线"><a class="active" aria-current="page" href="./">MS</a><a href="./sip.html">SIP Phone</a></nav>
+</div>
+<p class="workspace-notice" role="note">导出前请核对产品、服务、数量和价格。</p>
+<section class="panel price-context" aria-labelledby="uploadTitle">
+  <div><h2 id="uploadTitle">当前 MS 价格表</h2><strong id="visiblePriceName">正在读取…</strong></div>
+  <a class="template-link" id="downloadDevisTemplate" href="./devis-blank-template.base64?v=20261215-qa" download="Devis_Template.xlsx">下载 Excel 模板</a>
+  <div id="templateDownloadStatus" class="status" role="status" aria-live="polite"></div>
+  <details class="export-details"><summary>导出时的 Contact 栏</summary><p>导出报价单时，系统会在空白的 Contact 栏自动填入登录账号的姓名，已有内容保持不变。如需在姓名后加上职位等自定义后缀，请联系我（Yanghai）。</p></details>
 </section>
 
 <section class="panel" aria-labelledby="optionsTitle">
-<div class="panel-head"><span class="panel-num">02</span><div><h2 id="optionsTitle">设置报价内容</h2><p id="optionsSubtitle">先选择报价类型，再添加产品或上传客户 Devis</p></div></div>
+<div class="panel-head"><div><h2 id="optionsTitle">设置报价内容</h2><p id="optionsSubtitle">先选择报价类型，再添加产品或上传客户 Devis</p></div></div>
 <div class="controls">
- <div class="field quote-choice"><label>报价类型</label><div class="quote-buttons" role="group" aria-label="报价类型"><button type="button" data-quote-mode="product" aria-pressed="false">产品</button><button type="button" data-quote-mode="service" aria-pressed="false">服务</button><button type="button" data-quote-mode="both" aria-pressed="true">产品＋服务</button><button type="button" id="editorToggleBtn" class="editor-mode-btn" aria-expanded="false">编辑已有 Devis</button></div><select id="quoteMode" hidden aria-label="当前报价类型"><option value="product">产品</option><option value="service">服务</option><option value="both" selected>产品＋服务</option></select></div>
+ <div class="field quote-choice"><div class="quote-buttons" role="group" aria-label="报价类型"><button type="button" data-quote-mode="product" aria-pressed="false">产品</button><button type="button" data-quote-mode="service" aria-pressed="false">服务</button><button type="button" data-quote-mode="both" aria-pressed="true">产品＋服务</button><button type="button" id="editorToggleBtn" class="editor-mode-btn" aria-expanded="false">编辑已有 Devis</button></div><select id="quoteMode" hidden aria-label="当前报价类型"><option value="product">产品</option><option value="service">服务</option><option value="both" selected>产品＋服务</option></select></div>
  <div class="quote-settings" id="quoteSettings" style="grid-column:1/-1"><div class="field"><label for="clientLevel">Niveau Client</label><select id="clientLevel"><option value="SMRP" selected>SMRP</option><option value="Strategy">Strategy</option><option value="Gold">Gold</option><option value="Silver">Silver</option><option value="Certified">Certified</option></select></div><div class="field"><label for="roomCount">Nombre de salles de réunion</label><input id="roomCount" type="number" min="0" step="1"></div><div class="field"><label for="extraDiscount">Autre remise SMRP (%)</label><input id="extraDiscount" type="number" min="0" max="100" step="0.1"></div></div>
  <div class="grid" id="devisUploadArea" style="grid-column:1/-1"><div class="field" style="grid-column:1/-1"><label for="devisFile">客户 Devis（仅服务报价）</label></div>
  <div class="upload"><input aria-label="上传客户 Devis 文件" id="devisFile" type="file" accept=".xlsx,.xlsm"><div class="hint">客户文件的工作表名称：Devis。支持 .xlsx、.xlsm。</div></div>
  <div class="note"><strong>上传前确认</strong><ul><li>Devis 中已填写产品型号</li><li>价格表已上传到数据库</li><li>导出时保留现有工作表与公式</li></ul></div>
 </div>
 </div>
-<div id="productSection"><h3>产品报价</h3><div class="actions"><div class="product-search-wrap"><span class="product-search-icon" aria-hidden="true">⌕</span><input id="productSearch" type="search" placeholder="搜索产品型号或 PN" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="productOptions" aria-autocomplete="list"><div id="productOptions" class="product-options" role="listbox" hidden></div></div><button id="productResetBtn" type="button" class="secondary">重置</button></div><div class="tablebox"><table><thead><tr><th>操作</th><th title="Nom du modèle" aria-label="Nom du modèle">Modèle</th><th title="Référence produit" aria-label="Référence produit">Réf. produit</th><th>Quantité</th><th title="Remise revendeur Base sur SMRP" aria-label="Remise revendeur Base sur SMRP">Remise SMRP</th><th>Prix revendeur</th><th>FOB standard</th><th>SMRP</th><th>Prix Public</th><th title="Support Yealink" aria-label="Support Yealink">Support YL</th><th title="% de soutien Yealink" aria-label="% de soutien Yealink">Soutien YL %</th><th>Special FOB</th><th>Coût débarqué</th><th>Margin</th><th title="Remise revendeur Base sur Prix Public" aria-label="Remise revendeur Base sur Prix Public">Remise Prix Public</th></tr></thead><tbody id="productBody"></tbody></table></div></div>
+<div id="productSection">
+<div class="product-toolbar"><h3>产品报价</h3><div class="actions"><div class="product-search-wrap"><span class="product-search-icon" aria-hidden="true">⌕</span><input id="productSearch" type="search" aria-label="搜索产品型号或 PN" placeholder="搜索产品型号或 PN" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="productOptions" aria-autocomplete="list"><div id="productOptions" class="product-options" role="listbox" hidden></div></div><button id="productResetBtn" type="button" class="secondary">重置</button></div></div>
+<div class="tablebox ms-table-region" tabindex="0" role="region" aria-label="产品报价明细"><table class="ms-quote-table"><thead><tr><th>操作</th><th title="Nom du modèle" aria-label="Nom du modèle">Modèle</th><th title="Référence produit" aria-label="Référence produit">Réf. produit</th><th>Quantité</th><th title="Remise revendeur Base sur SMRP" aria-label="Remise revendeur Base sur SMRP">Remise SMRP</th><th title="Prix revendeur" aria-label="Prix revendeur">Prix rev.</th><th title="FOB standard" aria-label="FOB standard">FOB std.</th><th>SMRP</th><th>Prix Public</th><th title="Support Yealink" aria-label="Support Yealink">Support YL</th><th title="% de soutien Yealink" aria-label="% de soutien Yealink">Soutien YL %</th><th>Special FOB</th><th title="Coût débarqué" aria-label="Coût débarqué">Coût débarq.</th><th>Margin</th><th title="Remise revendeur Base sur Prix Public" aria-label="Remise revendeur Base sur Prix Public">Remise Prix Public</th></tr></thead><tbody id="productBody"></tbody></table>
+<p class="quote-empty">搜索并添加产品后核对报价明细。</p></div>
+<p class="table-scroll-hint">横向滚动查看其余列</p></div>
 <div class="controls quote-service-controls">
  <div class="field" id="serviceTypeField"><label for="serviceType">服务类型</label><select id="serviceType"><option value="ams">AMS – Extended Warranty</option><option value="primecare">Partner PrimeCare</option></select></div>
  <div class="field" id="defaultTermField"><label for="defaultTerm">默认服务期限</label><select id="defaultTerm"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
 </div>
 <div class="editor-inline hide" id="editorPanel" aria-labelledby="editorTitle">
- <div class="panel-head"><span class="panel-num">Devis</span><div><h2 id="editorTitle">编辑已有 Devis</h2><p>只调整产品和服务行，原文件其他工作表、销售资料及原有内容保持不变。</p></div></div>
+ <div class="panel-head"><div><h2 id="editorTitle">编辑已有 Devis</h2><p>只调整产品和服务行，原文件其他工作表、销售资料及原有内容保持不变。</p></div></div>
  <div class="field"><label for="editorFile">上传客户原始 Devis Excel</label><input id="editorFile" type="file" accept=".xlsx,.xlsm"><div class="hint">支持 .xlsx 和 .xlsm。必须包含名为 Devis 的工作表及产品型号列。</div></div>
  <div id="editorFileInfo" class="status" role="status" aria-live="polite"></div>
  <div id="editorWorkspace" hidden>
@@ -68,9 +62,9 @@
 </section>
 
 <section class="panel hide" id="resultPanel" aria-labelledby="resultTitle">
-<div class="panel-head"><span class="panel-num">03</span><div><div class="result-head"><h2 id="resultTitle">核对匹配结果</h2><span class="tag" id="countTag">0 项</span></div><p>核对产品、服务 SKU 和数量；导出文件名使用日期（YYYYMMDD）。</p></div></div>
+<div class="panel-head"><div><div class="result-head"><h2 id="resultTitle">核对匹配结果</h2><span class="tag" id="countTag">0 项</span></div><p>核对产品、服务 SKU 和数量；导出文件名使用日期（YYYYMMDD）。</p></div></div>
 <p class="small muted" id="resultIntro">服务 SKU 已标明年限；切换 SKU 后价格同步更新。</p>
-<div id="serviceSection"><div class="margin-tools"><label for="quoteMarginValue">服务 Margin (%)</label><input type="number" id="quoteMarginValue" min="0" step="any" placeholder="如 15"><button type="button" id="quoteMarginApply" title="应用到全部服务">应用到全部</button><button type="button" class="secondary" id="quoteMarginReset">恢复默认</button><span class="hint">可逐行调整，清空单行可恢复默认值。</span></div><div class="tablebox"><table><thead id="resultHead"></thead><tbody id="resultBody"></tbody></table></div>
+<div id="serviceSection"><div class="margin-tools"><label for="quoteMarginValue">服务 Margin (%)</label><input type="number" id="quoteMarginValue" min="0" step="any" placeholder="如 15"><button type="button" id="quoteMarginApply" title="应用到全部服务">应用到全部</button><button type="button" class="secondary" id="quoteMarginReset">恢复默认</button><span class="hint">可逐行调整，清空单行可恢复默认值。</span></div><div class="tablebox ms-table-region" tabindex="0" role="region" aria-label="服务报价明细"><table class="ms-quote-table"><thead id="resultHead"></thead><tbody id="resultBody"></tbody></table></div>
 </div>
 <div class="actions" id="serviceActions">
  <div class="search-wrap"><input class="search-input" id="serviceSearch" type="search" list="serviceNameOptions" placeholder="搜索服务产品名称（价格表第一列）" autocomplete="off" aria-label="搜索服务产品名称"><datalist id="serviceNameOptions"></datalist></div>
@@ -83,6 +77,13 @@
 
 
 
+<details class="panel price-admin" aria-labelledby="priceTitle">
+<summary>管理 MS 价格表</summary>
+<div class="panel-head"><div><h2 id="priceTitle">MS 价格表</h2><p>当前文件：<strong id="priceName">正在读取…</strong></p></div></div>
+<div class="controls"><div class="field"><label for="priceFile">上传含 Price / AMS / PrimeCare 的价格表 Excel</label><input id="priceFile" type="file" accept=".xlsx,.xlsm"><div class="hint">工作表名称：Price、Warranty-AMS(new)、Partner PrimeCare。</div></div></div>
+<div class="actions"><button id="uploadPriceBtn" type="button">上传到数据库</button><button id="deletePriceBtn" class="secondary" type="button" disabled>删除当前价格表</button></div>
+<div id="priceStatus" class="status" role="status" aria-live="polite"></div>
+</details>
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
 <script src="./service-devis.js?v=20261216-service-margin1"></script></body></html>
