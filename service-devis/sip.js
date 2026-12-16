@@ -24,7 +24,11 @@ async function refresh(){
  if(el("sipPriceFile"))el("sipPriceFile").disabled=!!sip.filename||!state.canEdit;
  if(el("sipUploadBtn"))el("sipUploadBtn").disabled=!!sip.filename||!state.canEdit;
  if(el("sipDeleteBtn"))el("sipDeleteBtn").disabled=!sip.filename||!state.canEdit;
- if(el("sipPricingPanel"))el("sipPricingPanel").classList.toggle("sip-readonly",!state.canEdit);
+ const admin=el("sipPriceAdmin"),tools=el("sipQuoteTools");
+ const ready=!!sip.filename && !!(state.priceProducts.length || state.services.length);
+ if(admin){admin.hidden=!state.canEdit;admin.open=state.canEdit&&!ready}
+ if(tools)tools.disabled=!ready;
+ if(!ready&&el("sipPriceName"))el("sipPriceName").textContent=sip.filename?"价格表无有效数据":state.canEdit?"尚未上传，请在下方上传 SIP 价格表":"尚未上传，请联系管理员上传 SIP 价格表";
  if(el("sipProducts"))el("sipProducts").innerHTML=state.priceProducts.map(x=>'<option value="'+safe(x.sku)+'">'+safe(x.pn)+'</option>').join("");
  if(el("sipServices"))el("sipServices").innerHTML=state.services.map(x=>'<option value="'+safe(x.sku)+'">'+safe(x.pn)+'</option>').join("");
  render()
