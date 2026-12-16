@@ -174,3 +174,37 @@ td button:is(.editor-delete,.remove-row,[data-product-remove],[data-remove-produ
 @media(pointer:coarse){
  body button,.quote-buttons button,.quote-buttons .editor-mode-btn,td button:not(.product-option),.editor-group-head .editor-inline-add button,.topbar .back,#logout,#sipLogout,input[type=file]::file-selector-button,.margin-tools>button{min-height:36px}
 }
+
+/* Compact form and section spacing across Devis */
+:root{--devis-control:32px;--devis-cell:28px}
+.hero{padding:20px 24px;border-radius:10px;box-shadow:none}
+.steps{gap:8px;margin:12px 0}
+.step{padding:8px 10px;gap:8px;border-radius:7px;font-size:13px}
+.panel{padding:16px 18px;margin-top:12px;border-radius:9px;box-shadow:none}
+.panel-head{gap:9px;margin-bottom:12px}
+.panel-num{width:26px;height:26px;font-size:13px;border-radius:6px}
+.panel h2{font-size:17px}
+.grid,.controls,.quote-settings{gap:10px}
+.upload,.note,.editor-add{padding:11px 13px;border-radius:7px;font-size:13px}
+.upload{border-width:1px;background:#fbfdfc}
+.upload input,.field label,.upload label{font-size:13px}
+.field label,.upload label{margin-bottom:4px;font-weight:550}
+.status{margin-top:10px;padding:7px 10px;border-radius:6px;font-size:13px}
+.tablebox{margin-top:10px;border-radius:7px}
+th,td{padding:7px 9px}
+.editor-group+.editor-group{padding-top:12px}
+.editor-add{margin-top:12px}
+.panel :is(input:not([type=file],[type=hidden],[type=checkbox],[type=radio]),select),.search-input{
+ box-sizing:border-box;height:var(--devis-control);min-height:var(--devis-control);
+ padding:4px 9px;font-size:13px;line-height:1.35;border:1px solid #d1ddd6;border-radius:6px;box-shadow:none}
+.panel .field select{padding-right:32px}
+.panel .product-search-wrap input{padding-left:32px;padding-right:10px}
+.product-search-icon{left:10px;font-size:18px}
+.panel td :is(input[type=number],input[type=text],select),td .editor-row-qty{
+ height:var(--devis-cell);min-height:var(--devis-cell);padding:2px 6px;border-radius:5px;font-size:13px}
+.panel :is(input,select):focus-visible{outline:2px solid #278456;outline-offset:1px}
+@media(max-width:700px){.panel,.hero{padding:12px}.upload,.note{padding:10px}}
+@media(pointer:coarse){
+ :root{--devis-control:36px;--devis-cell:36px}
+ .panel .actions>input:not([type=file]),.editor-group-head .editor-inline-add input,.editor-group-head .editor-group-search input{height:36px;min-height:36px}
+}
