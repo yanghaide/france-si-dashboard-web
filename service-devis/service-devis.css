@@ -210,53 +210,18 @@ th,td{padding:7px 9px}
 }
 
 /* MS quote workspace */
-.devis-ms {
-  --green: #126447;
-  --green-dark: #0b4736;
-  --ink: #172d28;
-  --muted: #4f645d;
-  --line: #d7e3dd;
-  --bg: #f2f6f4;
-  --ms-gutter: clamp(12px, 1.65vw, 32px);
-}
-.devis-ms .topbar { background: #102e27; }
-.devis-ms .topbar-inner {
-  max-width: none;
-  gap: 12px;
-  padding: 10px var(--ms-gutter);
-}
-.devis-ms .brand { color: #fff; white-space: nowrap; }
-.devis-ms .topbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.devis-ms .wrap { max-width: none; padding: 18px var(--ms-gutter) 44px; }
-.devis-ms .workspace-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 20px;
-}
-.devis-ms .workspace-heading h1 { margin: 0; font-size: clamp(24px, 2.5vw, 34px); }
-.devis-ms .workspace-heading .sip-switch {
-  margin: 0;
-  border-color: var(--line);
-  background: #e6eee9;
-}
-.devis-ms .workspace-heading .sip-switch a { font-size: 14px; padding: 6px 14px; }
-.devis-ms .workspace-notice { margin: 6px 0 14px; color: var(--muted); font-size: 14px; }
-
-.devis-ms .panel { margin-top: 12px; padding: 14px clamp(10px, 1.2vw, 22px); border-radius: 10px; }
-.devis-ms .panel h2 { font-size: 18px; }
-.devis-ms .panel h3 { font-size: 16px; font-weight: 700; }
-.devis-ms .panel-head { margin-bottom: 10px; }
-.devis-ms .price-context {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px 16px;
-  padding-block: 10px;
-}
-.devis-ms .price-context h2 { margin: 0 0 2px; color: var(--muted); font-size: 13px; }
-.devis-ms .price-context strong { overflow-wrap: anywhere; font-size: 14px; }
+.devis-ms .topbar-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.devis-ms .price-context{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px}
+.devis-ms .price-context .panel-head{margin:0;min-width:0;overflow-wrap:anywhere}
+.devis-ms .price-context .price-admin{grid-column:1/-1;margin:0;padding:8px 0 0;border:0;border-top:1px solid var(--line);border-radius:0}
+.devis-ms .price-admin[open] summary{margin-bottom:10px}
+.devis-ms #templateDownloadStatus:empty{display:none}
+.devis-ms [aria-labelledby="optionsTitle"] > .controls{max-width:none;gap:0}
+.devis-ms .quote-choice{grid-column:1/-1}
+.devis-ms .quote-choice .quote-buttons{margin-top:0}
+.devis-ms .quote-service-controls{max-width:650px}
+.devis-ms .quote-settings .field{min-width:0}
+.devis-ms .quote-settings .field select{padding:4px 30px 4px 9px}
 .devis-ms .template-link {
   display: inline-flex;
   align-items: center;
@@ -272,29 +237,9 @@ th,td{padding:7px 9px}
 .devis-ms .template-link:hover { background: var(--mint); }
 .devis-ms .price-context > .status { grid-column: 1 / -1; margin: 0; }
 .devis-ms .price-admin > summary { color: var(--green-dark); cursor: pointer; font-size: 14px; font-weight: 650; }
-.devis-ms .price-admin .panel-head { margin-top: 10px; }
-
-.devis-ms .quote-choice { margin-bottom: 0; }
-.devis-ms .quote-buttons { margin: 0; padding: 4px; gap: 4px; background: #eaf0ed; overflow: visible; }
-.devis-ms .quote-buttons button,
-.devis-ms .quote-buttons .editor-mode-btn {
-  min-height: 34px;
-  padding-inline: 12px;
-  color: #344f45;
-  font-size: 14px;
-  font-weight: 600;
-}
-.devis-ms .quote-buttons button[aria-pressed="true"] { background: var(--green); color: #fff; box-shadow: none; }
-.devis-ms .quote-settings,
-.devis-ms .quote-service-controls:has(> .field:not([hidden])) {
-  padding: 10px;
-  border: 1px solid #e0eae4;
-  border-radius: 8px;
-  background: #f6faf7;
-}
 .devis-ms #productSection:not([hidden]) + .quote-service-controls:has(> .field:not([hidden])) { margin-top: 12px; }
 .devis-ms .quote-settings .field { min-width: 0; }
-.devis-ms .panel .field label { font-size: 14px; font-weight: 600; }
+
 
 .devis-ms #productSection { margin-top: 16px; }
 .devis-ms .product-toolbar {
@@ -381,7 +326,7 @@ th,td{padding:7px 9px}
 .devis-ms .editor-summary span { overflow-wrap: anywhere; }
 .devis-ms .editor-group .tablebox { max-width: 100%; }
 .devis-ms .editor-inline > .field { max-width: 640px; }
-.devis-ms .export { padding-inline: 14px; min-height: 36px; }
+
 .devis-ms .footer { margin-top: 16px; }
 
 @media (max-width: 1120px) {
@@ -393,22 +338,19 @@ th,td{padding:7px 9px}
   .devis-ms .controls,
   .devis-ms .grid,
   .devis-ms .quote-settings { grid-template-columns: minmax(0, 1fr); }
-  .devis-ms .wrap { padding-top: 12px; }
-  .devis-ms .panel { padding: 12px 9px; }
+
+
   .devis-ms .price-context { grid-template-columns: minmax(0, 1fr); justify-items: start; }
-  .devis-ms .quote-buttons button,
-  .devis-ms .quote-buttons .editor-mode-btn { min-height: 36px; padding-inline: 8px; }
+
   .devis-ms .product-toolbar { gap: 6px; }
   .devis-ms .product-toolbar .actions { flex-wrap: nowrap; }
   .devis-ms .editor-group-head .editor-group-search { flex-wrap: wrap; }
-  .devis-ms .quote-settings,
-  .devis-ms .quote-service-controls:has(> .field:not([hidden])) { padding: 8px; }
 }
 
 .devis-ms .hero::after{pointer-events:none}
-.devis-ms .hero .workspace-heading{position:relative;z-index:1}
-.devis-ms .hero .eyebrow{margin-bottom:5px}
-.devis-ms .hero p{margin-top:8px;font-size:14px}
+
+
+
 .devis-ms .price-admin[hidden]{display:none}
 #msQuoteTools{min-width:0;border:0;padding:0;margin:0}
 #msQuoteTools:disabled .panel{background:#f6f7f7;filter:grayscale(1);color:#68736c}
