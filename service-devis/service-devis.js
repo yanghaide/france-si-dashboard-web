@@ -172,6 +172,60 @@ void loadLibrary("exceljs").catch(()=>{});
 void loadLibrary("jszip").catch(()=>{});
 prefillMsFields();
 renderProducts();
+function resellerKey(text){
+ return text.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+}
+function resellerMatches(names,text){
+ const key=resellerKey(text);
+ if(!key)return [];
+ return names.filter(n=>resellerKey(n).includes(key)).sort((a,b)=>resellerKey(a).indexOf(key)-resellerKey(b).indexOf(key)||b.length-a.length).slice(0,12);
+}
+async function setupResellers(){
+ const field=$("msReseller"),list=$("resellerOptions");
+ if(!field||!list)return;
+ let names=[],items=[],active=-1;
+ function close(){
+  list.hidden=true;field.setAttribute("aria-expanded","false");field.removeAttribute("aria-activedescendant");active=-1;
+ }
+ function draw(){
+  items=resellerMatches(names,field.value);active=-1;
+  field.removeAttribute("aria-activedescendant");
+  list.replaceChildren();
+  if(!items.length)return close();
+  items.forEach((name,i)=>{
+   const option=document.createElement("div");
+   option.className="product-option";option.id="reseller-"+i;option.setAttribute("role","option");
+   option.textContent=name;option.addEventListener("mousedown",e=>e.preventDefault());
+   option.addEventListener("click",()=>choose(i));list.appendChild(option);
+  });
+  list.hidden=false;field.setAttribute("aria-expanded","true");
+ }
+ function choose(i){field.value=items[i];close();field.dispatchEvent(new Event("change",{bubbles:true}))}
+ field.addEventListener("focus",draw);field.addEventListener("input",draw);
+ field.addEventListener("blur",close);
+ field.addEventListener("keydown",e=>{
+  if(e.isComposing)return;
+  if(e.key==="Escape")return close();
+  if(e.key==="Enter"&&!list.hidden&&active>=0){e.preventDefault();choose(active);return}
+  if(!["ArrowDown","ArrowUp"].includes(e.key))return;
+  if(list.hidden)draw();
+  if(!items.length)return;
+  e.preventDefault();
+  active=e.key==="ArrowDown"?(active+1)%items.length:active<=0?items.length-1:active-1;
+  Array.from(list.children).forEach((node,i)=>{node.classList.toggle("active",i===active);node.setAttribute("aria-selected",String(i===active))});
+  field.setAttribute("aria-activedescendant",list.children[active].id);
+  list.children[active].scrollIntoView({block:"nearest"});
+ });
+ try{
+  const session=JSON.parse(localStorage.getItem("france-si-session")||"null");
+  if(!session?.access_token)return;
+  const res=await fetch(API+"/rest/v1/rpc/devis_reseller_names",{method:"POST",cache:"no-store",headers:{apikey:API_KEY,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:"{}"});
+  if(!res.ok)throw new Error();
+  const data=await res.json();
+  if(Array.isArray(data))names=data.filter(x=>typeof x==="string");
+  if(document.activeElement===field)draw();
+ }catch{field.placeholder="客户列表暂不可用，可自行填写"}
+}
 async function initOwner(){
  try{
   let session=JSON.parse(localStorage.getItem("france-si-session")||"null");
@@ -184,6 +238,7 @@ async function initOwner(){
   $("devisLogLink").hidden=!permission.isOwner;
   try{
    await refreshPricing();
+   void setupResellers();
    $("scanBtn").disabled=false;
    priceStatus(priceRows.length?"价格表已从数据库加载。":"请先选择并上传服务价格表 Excel。");
   }catch(e){
