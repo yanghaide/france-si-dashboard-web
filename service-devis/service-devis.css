@@ -140,3 +140,14 @@ td select,td input{width:100%;min-width:90px;padding:8px;border:1px solid #d1ddd
 #productSection th,#serviceSection th{white-space:nowrap;overflow-wrap:normal;max-width:none;min-width:0}
 #productSection th:first-child,#serviceSection th:first-child{min-width:64px;max-width:64px}
 #productSection td:first-child,#serviceSection td:first-child{min-width:64px}
+
+/* Service margin controls */
+.margin-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0;font-size:13px}
+.margin-tools>label{margin:0;font-size:13px;font-weight:500;color:var(--ink)}
+.margin-tools>input[type=number]{box-sizing:border-box;width:78px;height:30px;min-height:30px;padding:0 6px;border:1px solid #c9d9ce;border-radius:6px;font-size:13px}
+.margin-tools>button,.margin-tools>button.secondary{width:auto;min-height:30px;padding:0 9px;font-size:13px;font-weight:500;border:0;border-radius:6px;background:var(--mint);color:var(--green);white-space:nowrap}
+.margin-tools>button.secondary{background:transparent;color:var(--muted);padding:0 5px}
+.margin-tools>button:hover:not(:disabled){background:#d9eee2;color:var(--green-dark);transform:none;box-shadow:none}
+.margin-tools>button.secondary:hover:not(:disabled){background:transparent;text-decoration:underline}
+.margin-tools>.hint{margin:0;font-size:12px}
+@media(pointer:coarse){.margin-tools>button,.margin-tools>button.secondary,.margin-tools>input[type=number]{min-height:36px}}
