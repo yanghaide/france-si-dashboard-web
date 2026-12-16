@@ -284,7 +284,7 @@ function translateProductLabels(doc,rows,ws,header,column){
 }
 function renderProducts(){
  const mode=$("quoteMode").value;
- $("costHint").hidden=mode==="product";
+
  if(mode!==previousMode){clearMatches();previousMode=mode}
  document.querySelectorAll("[data-quote-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quoteMode===mode)));
  $("quoteSettings").hidden=mode==="service";$("productSection").hidden=mode==="service";$("serviceSection").hidden=mode==="product";$("serviceActions").hidden=mode==="product";$("devisUploadArea").hidden=mode!=="service";$("resetBtn").hidden=mode!=="service";
@@ -292,7 +292,7 @@ function renderProducts(){
  $("scanBtn").textContent=mode==="both"?"匹配所选产品的服务":$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis 并匹配 PrimeCare";
  $("optionsSubtitle").textContent=mode==="product"?"搜索产品型号或 PN，调整数量后导出。":mode==="service"?"上传客户 Devis，选择服务类型和年限，再读取匹配。":"先搜索添加产品，再选择服务类型和默认年限并匹配。";
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
- $("resultHint").textContent=mode==="service"?"在原报价后空两行追加服务，定价方式沿用原表服务行。":"导出使用当前价格表和 Devis 模板；服务 Prix revendeur＝SMRP，计算列保留公式。";
+ $("resultHint").textContent=mode==="service"?"服务行默认沿用原表定价，手动调整 Margin 后按成本重算售价。":"导出使用当前价格表和 Devis 模板；服务默认按 SMRP 报价，修改 Margin 后按成本和毛利率重算售价。";
 
  $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td class="quote-action"><button data-product-remove="${i}" type="button">删除</button></td><td><select data-product-model="${i}">${priceRows.map((x,index)=>({x,index})).filter(({x})=>x.kind==="Product").map(({x,index})=>`<option value="${index}" ${x.sku===p.sku&&x.pn===p.pn&&x.variant===p.variant&&x.smrp===p.smrp?"selected":""}>${escapeHtml(productLabel(x))}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td>${quoteDisplayCells(p).slice(0,2).map(v=>`<td>${v}</td>`).join("")}<td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td>${quoteDisplayCells(p).slice(2).map(v=>`<td>${v}</td>`).join("")}</tr>`).join("");
  $("exportBtn").disabled=mode==="service"?!matches.length:!selectedProducts.length;
@@ -341,37 +341,54 @@ $("productBody").addEventListener("change",e=>{
  resetCombinedMatches();renderProducts();
 });
 $("productBody").addEventListener("click",e=>{if(e.target.dataset.productRemove!==undefined){selectedProducts.splice(+e.target.dataset.productRemove,1);resetCombinedMatches();renderProducts();}});
-function costInput(item,defaultCost,price,qty,key){
- const manual=item.manualCost;
- const amount=manual??defaultCost;
- const fixed=item.fixedMargin!=null;
- if(fixed)price=amount/(1-item.fixedMargin);
- const margin=fixed?(item.fixedMargin*100).toFixed(2)+"%":profitText(amount,price,qty,true);
- const label=Number.isFinite(defaultCost)?defaultCost.toFixed(2):"—";
- return '<td style="min-width:148px"><input type="number" step="any" min="0" aria-label="Coût débarqué (€) · '+key+'" data-cost="'+key+'" data-base="'+defaultCost+'" data-price="'+price+'" data-count="'+qty+'" style="width:100px;min-width:84px" placeholder="'+label+'" value="'+(manual??'')+'"> <button type="button" data-cost-reset title="恢复原成本" aria-label="恢复原成本">↺</button></td><td data-profit>'+profitText(amount,price,qty,false)+'</td><td data-margin>'+margin+'</td><td data-sale>'+(Number.isFinite(price)?money(price):"—")+'</td><td>'+(fixed?"固定 Margin":"固定售价")+'</td>';
+function checkedMargin(item){
+ const value=item.serviceMargin;
+ if(value!=null&&(!Number.isFinite(value)||value<0||value>=1))throw new Error("服务 Margin 必须大于等于 0% 且小于 100%。");
+ return value;
 }
-function profitText(cost,price,qty,percent){
- if(!Number.isFinite(cost)||!Number.isFinite(price)||price<0||percent&&price===0)return '—';
- return percent?((price-cost)*100/price).toFixed(2)+'%':money((price-cost)*qty);
+function marginState(item,cost,price){
+ const fixed=item.serviceMargin??item.fixedMargin;
+ return {cost,price:fixed==null?price:cost/(1-fixed),margin:fixed??(price>0?1-cost/price:NaN)};
 }
-function bindCosts(body,lookup){
- function change(field){
-  const item=lookup(field.dataset.cost);if(!item)return;
-  const value=field.value===""?null:field.valueAsNumber;
-  item.manualCost=field.validity.badInput||value<0?NaN:value;
-  field.setCustomValidity(Number.isNaN(item.manualCost)?"请输入不小于零的成本":"");
-  const row=field.closest("tr");
-  const amount=item.manualCost??Number(field.dataset.base),fixed=item.fixedMargin!=null;
-  const price=fixed?amount/(1-item.fixedMargin):Number(field.dataset.price);
-  row.querySelector("[data-sale]").textContent=Number.isFinite(price)?money(price):"—";
-  row.querySelector("[data-profit]").textContent=profitText(amount,price,Number(field.dataset.count),false);
-  row.querySelector("[data-margin]").textContent=fixed?(item.fixedMargin*100).toFixed(2)+"%":profitText(amount,price,1,true);
-  if(item.followsSale&&item.msrp>0)row.querySelector("[data-customer]").textContent=customerMargin({smrp:price,msrp:item.msrp});
-  const discount=row.querySelector("[data-discount]");
-  if(discount&&Number(field.dataset.price)>0)discount.textContent=((1-price/Number(field.dataset.price))*100).toFixed(2)+"%";
+function marginInput(item,key,cost,price){
+ const q=marginState(item,cost,price);
+ const pct=n=>Number.isFinite(n)?Number((n*100).toFixed(6)):"";
+ return '<input type="number" min="0" step="any" style="width:96px;min-width:78px" aria-label="服务 Margin (%) '+key+'" data-service-margin="'+key+'" data-cost-base="'+cost+'" data-price-base="'+price+'" placeholder="'+pct(q.margin)+'" value="'+(item.serviceMargin==null?"":pct(item.serviceMargin))+'">';
+}
+function bindServiceMargin(id,prefix,rows,lookup,draw){
+ const get=id=>document.getElementById(id),box=get(prefix+"Value");
+ function parse(input){
+  const value=input.valueAsNumber;
+  const ok=Number.isFinite(value)&&value>=0&&value<100;
+  input.setCustomValidity(ok?"":"请输入 0 至小于 100 的百分数");
+  return ok?value/100:NaN;
  }
- body.addEventListener("input",e=>{if(e.target.dataset.cost!==undefined)change(e.target)});
- body.addEventListener("click",e=>{if(e.target.closest("[data-cost-reset]")){const field=e.target.closest("tr").querySelector("[data-cost]");field.value="";change(field)}});
+ function apply(reset){
+  const value=reset?null:parse(box);
+  if(Number.isNaN(value)){box.reportValidity();return}
+  const targets=rows();
+  if(!targets.length&&!reset){box.setCustomValidity("请先添加或匹配服务");box.reportValidity();return}
+  for(const item of targets)item.serviceMargin=value;
+  box.value="";box.setCustomValidity("");draw();
+ }
+ get(prefix+"Apply").addEventListener("click",()=>apply(false));
+ get(prefix+"Reset").addEventListener("click",()=>apply(true));
+ box.addEventListener("input",()=>box.setCustomValidity(""));
+ box.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();apply(false)}});
+ get(id).addEventListener("input",e=>{
+  const input=e.target,key=input.dataset.serviceMargin;if(key===undefined)return;
+  const item=lookup(+key);if(!item)return;
+  input.setCustomValidity("");
+  item.serviceMargin=input.value===""&&!input.validity.badInput?null:parse(input);
+  const row=input.closest("tr"),base=Number(input.dataset.priceBase);
+  const q=marginState(item,Number(input.dataset.costBase),base);
+  if(item.serviceMargin==null)input.placeholder=Number.isFinite(q.margin)?(100*q.margin).toFixed(2):"";
+  const set=(key,value)=>{const cell=row.querySelector("[data-"+key+"]");if(cell)cell.textContent=value};
+  set("sale",Number.isFinite(q.price)?money(q.price):"—");
+  set("service-smrp",Number.isFinite(q.price)?money(q.price):"—");
+  set("discount",base>0&&Number.isFinite(q.price)?((1-q.price/base)*100).toFixed(2)+"%":"—");
+  if(item.followsSale&&item.msrp>0)set("customer",((1-q.price/item.msrp)*100).toFixed(2)+"%");
+ });
 }
 function checkedCost(item){
  const v=item.manualCost;
@@ -414,10 +431,6 @@ function defaultMargin(ws,header,c){
  }
  return null;
 }
-function msMatchCost(m,i){
- m.fixedMargin=$("quoteMode").value==="service"&&devisWb?defaultMargin(getSheet(devisWb,"Devis"),devisHeaderRow,getDevisHeaderColumns()):null;
- return costInput(m,m.selected.fob/msRate($("quoteMode").value==="service"?devisWb:null),Number(m.selected.smrp),m.qty,i);
-}
 function customerMargin(item){
  const value=item.resellerMargin??(item.msrp>0?(item.msrp-item.smrp)/item.msrp:null);
  return Number.isFinite(value)?(value*100).toFixed(2)+"%":"—";
@@ -433,16 +446,15 @@ function readServiceCost(ws,row,c,header){
  const originalMargin=numberOr(val(c.discountPublic),null);
  return {followsSale,resellerMargin:originalMargin,fixedMargin:servicePolicy(row,c),msrp:numberOr(val(c.msrp),NaN),smrp:numberOr(val(c.smrp),NaN),manualCost:manual,price:numberOr(val(c.resellerPrice),numberOr(val(c.smrp),NaN)),baseCost:manual==null?numberOr(val(c.landed),fob/rate):fob/rate};
 }
-function editorCostCells(item){
+function editorMarginCells(item){
  if(!item.sourceRow)item.fixedMargin=defaultMargin(getSheet(editorWb,"Devis"),editorHeader,editorCols);
  const price=item.price??Number(item.catalog?.smrp);
- const cost=item.baseCost??Number(item.catalog?.fob)/msRate(editorWb);
- const sale=item.fixedMargin!=null?(item.manualCost??cost)/(1-item.fixedMargin):price;
- const displayed=item.followsSale&&item.msrp>0?customerMargin({smrp:sale,msrp:item.msrp}):customerMargin(item.catalog||item);
- return costInput(item,cost,price,item.qty,item.id)+'<td data-customer>'+displayed+'</td>';
+ const cost=item.manualCost??item.baseCost??Number(item.catalog?.fob)/msRate(editorWb);
+ const q=marginState(item,cost,price);
+ return '<td>'+marginInput(item,item.id,cost,price)+'</td><td data-sale>'+(Number.isFinite(q.price)?money(q.price):"—")+'</td><td>'+(Number.isFinite(cost)?money(cost):"—")+'</td>';
 }
-bindCosts($("resultBody"),key=>matches[+key]);
-bindCosts($("editorServiceRows"),key=>editorItems.find(x=>x.id===+key));
+bindServiceMargin("resultBody","quoteMargin",()=>matches,i=>matches[i],refreshResult);
+bindServiceMargin("editorServiceRows","editMargin",()=>editorItems.filter(x=>!x.deleted&&x.type==="Service"),i=>editorItems.find(x=>x.id===i),editorRender);
 function msXmlCost(doc,rows,header,row,item,c){
  const n=Number(row.getAttribute("r")),h=rows.find(x=>Number(x.getAttribute("r"))===header);
  const ws=getSheet(item.selected?devisWb:editorWb,"Devis");
@@ -458,9 +470,9 @@ function msXmlCost(doc,rows,header,row,item,c){
   const override=amount??(!f&&item.sourceRow&&Number.isFinite(item.baseCost)?item.baseCost:null);
   editorSetXmlFormula(doc,row,c.landed,costFormula(base,override));
  }
- const fixed=item.sourceRow?item.fixedMargin:defaultMargin(ws,header,c);
+ const fixed=checkedMargin(item)??(item.sourceRow?item.fixedMargin:defaultMargin(ws,header,c));
  if(fixed!=null){
-  if(!item.sourceRow){
+  if(!item.sourceRow||item.serviceMargin!=null){
    editorSetXmlCell(doc,row,c.margin,fixed);
    editorSetXmlFormula(doc,row,c.resellerPrice,cost+"/(1-"+label(c.margin)+")");
   }
@@ -471,7 +483,7 @@ function msXmlCost(doc,rows,header,row,item,c){
  if(item.sourceRow){
   for(const k of [c.resellerPrice,c.margin,c.discountSmrp,c.discountPublic]){
    const cell=k&&find(row,k);
-   if(cell&&directChild(cell,"f")&&(amount!=null||base!==f))directChild(cell,"v")?.remove();
+   if(cell&&directChild(cell,"f")&&(item.serviceMargin!=null||amount!=null||base!==f))directChild(cell,"v")?.remove();
   }
  }
  sort(row);
@@ -496,16 +508,21 @@ function removeLegacyExtras(doc,ws,header,cols){
 }
 function refreshResult(){
  const body=$("resultBody");body.innerHTML="";
- $("resultHead").innerHTML="<tr><th>操作</th><th>对应产品</th><th title=\"Nom du modèle（可切换期限）\" aria-label=\"Nom du modèle（可切换期限）\">Service SKU</th><th title=\"Référence produit\" aria-label=\"Référence produit\">Réf. produit</th><th>Quantité</th><th>Coût débarqué (€)</th><th>代理毛利 (€)</th><th>代理 Margin</th><th>Prix revendeur</th><th>定价方式</th><th>Reseller Margin</th><th title=\"Remise revendeur Base sur SMRP\" aria-label=\"Remise revendeur Base sur SMRP\">Remise SMRP</th><th>FOB standard</th><th>SMRP</th><th>Prix Public</th><th title=\"Support Yealink\" aria-label=\"Support Yealink\">Support YL</th><th title=\"% de soutien Yealink\" aria-label=\"% de soutien Yealink\">Soutien YL %</th><th>Special FOB</th></tr>";
+ $("resultHead").innerHTML="<tr><th>操作</th><th>对应产品</th><th title=\"Nom du modèle（可切换期限）\" aria-label=\"Nom du modèle（可切换期限）\">Service SKU</th><th title=\"Référence produit\" aria-label=\"Référence produit\">Réf. produit</th><th>Quantité</th><th title=\"Remise revendeur Base sur SMRP\" aria-label=\"Remise revendeur Base sur SMRP\">Remise SMRP</th><th>Prix revendeur</th><th>FOB standard</th><th>SMRP</th><th>Prix Public</th><th title=\"Support Yealink\" aria-label=\"Support Yealink\">Support YL</th><th title=\"% de soutien Yealink\" aria-label=\"% de soutien Yealink\">Soutien YL %</th><th>Special FOB</th><th>Coût débarqué</th><th>Margin (%)</th><th title=\"Remise revendeur Base sur Prix Public\" aria-label=\"Remise revendeur Base sur Prix Public\">Remise Prix Public</th></tr>";
  $("resultPanel").classList.remove("hide");$("countTag").textContent=`${matches.length} 项`;
  $("exportBtn").disabled=matches.length===0;
  matches.forEach((m,i)=>{
+  const imported=$("quoteMode").value==="service"&&devisWb;
+  m.fixedMargin=imported?defaultMargin(getSheet(devisWb,"Devis"),devisHeaderRow,getDevisHeaderColumns()):null;
+  const cost=m.selected.fob/msRate(imported||null),price=Number(m.selected.smrp);
+  const q=marginState(m,cost,price);
   const tr=document.createElement("tr");
   tr.innerHTML=`<td class="quote-action"><button type="button" class="remove-row" data-i="${i}" style="background:#b83b36;padding:7px 10px">删除</button></td><td>${escapeHtml(m.product.model)}</td>
    <td><select class="sku-choice" data-i="${i}">${skuOptions(m)}</select></td>
    <td class="service-pn">${escapeHtml(m.selected.pn)}</td>
-   <td><input class="service-qty" data-i="${i}" type="number" min="1" step="1" value="${m.qty}"></td>${msMatchCost(m,i)}<td>${customerMargin(m.selected)}</td><td data-discount>${m.fixedMargin==null?"0%":percent(1-(m.manualCost??m.selected.fob/msRate(devisWb))/(1-m.fixedMargin)/m.selected.smrp)}</td>
-   <td class="fob">${money(m.selected.fob)}</td><td class="smrp">${money(m.selected.smrp)}</td><td class="msrp">${money(m.selected.msrp)}</td>${quoteDisplayCells(m.selected,true).filter((_,i)=>[2,3,4].includes(i)).map(v=>`<td>${v}</td>`).join("")}`;
+   <td><input class="service-qty" data-i="${i}" type="number" min="1" step="1" value="${m.qty}"></td><td data-discount>${percent(1-q.price/price)}</td><td data-sale>${money(q.price)}</td>
+   <td class="fob">${money(m.selected.fob)}</td><td class="smrp">${money(price)}</td><td class="msrp">${money(m.selected.msrp)}</td>
+   <td>${money(0)}</td><td>0%</td><td>${money(m.selected.fob)}</td><td>${money(cost)}</td><td>${marginInput(m,i,cost,price)}</td><td>${customerMargin(m.selected)}</td>`;
   body.appendChild(tr);
  });
  // Search directly against the product-name column (first column) of the selected service price table.
@@ -516,7 +533,7 @@ function refreshResult(){
  $("serviceSearch").disabled=!searchRows.length;
  $("addRowBtn").disabled=!searchRows.length;
  document.querySelectorAll(".sku-choice").forEach(el=>el.addEventListener("change",e=>{
-  const m=matches[+e.target.dataset.i];m.manualCost=null;m.selected=m.candidates[+e.target.value];refreshResult();
+  const m=matches[+e.target.dataset.i];m.selected=m.candidates[+e.target.value];refreshResult();
  }));
  document.querySelectorAll(".service-qty").forEach(el=>el.addEventListener("change",e=>{const m=matches[+e.target.dataset.i];m.qty=Math.max(1,Math.floor(num(e.target.value)||1));e.target.value=m.qty;refreshResult()}));
  document.querySelectorAll(".remove-row").forEach(el=>el.addEventListener("click",e=>{matches.splice(+e.target.dataset.i,1);refreshResult()}));
@@ -1036,7 +1053,7 @@ async function buildNewQuoteWorkbook(){
  const template=sheet.getRow(12);
  const formulaByColumn={};
  for(let c=7;c<=14;c++)formulaByColumn[c]=formulaOf(template.getCell(c));
- const rows=selectedProducts.concat($("quoteMode").value==="both"?matches.map(m=>({...m.selected,qty:m.qty,manualCost:checkedCost(m),service:true})):[]);
+ const rows=selectedProducts.concat($("quoteMode").value==="both"?matches.map(m=>({...m.selected,qty:m.qty,serviceMargin:checkedMargin(m),service:true})):[]);
  for(let i=0;i<rows.length;i++){
   const item=rows[i],r=12+i,row=sheet.getRow(r),fob=Number(item.fob),smrp=Number(item.smrp),msrp=Number(item.msrp);
   row.hidden=false;
@@ -1054,12 +1071,17 @@ async function buildNewQuoteWorkbook(){
    row.getCell(7).value=0;
    put(8,`G${r}/D${r}`,0);
    put(9,`D${r}-G${r}`,fob);
-   const amount=item.manualCost??fob/1.14;
-   put(10,costFormula(`I${r}/$J$1`,item.manualCost),amount);
-   put(14,`E${r}`,smrp);
-   put(11,`(N${r}-J${r})/N${r}`,(smrp-amount)/smrp);
+   const amount=fob/1.14,margin=item.serviceMargin,sale=margin==null?smrp:amount/(1-margin);
+   put(10,`I${r}/$J$1`,amount);
+   if(margin==null){
+    put(14,`E${r}`,smrp);
+    put(11,`(N${r}-J${r})/N${r}`,(smrp-amount)/smrp);
+   }else{
+    row.getCell(11).value=margin;
+    put(14,`J${r}/(1-K${r})`,sale);
+   }
    put(12,`(F${r}-E${r})/F${r}`,(msrp-smrp)/msrp);
-   put(13,`(E${r}-N${r})/E${r}`,0);
+   put(13,`(E${r}-N${r})/E${r}`,(smrp-sale)/smrp);
   }else{
    const original=col=>formulaByColumn[col]?translateFormula(formulaByColumn[col],12,r):null;
    put(7,`($F$4+$F$6)*E${r}*$J$1`,(project+extra)*smrp*1.14);
@@ -1126,7 +1148,7 @@ function editorRender(){
  for(const [type,id,label] of [["Product","editorProductRows","产品"],["Service","editorServiceRows","服务"]]){
   const query=$("editor"+type+"Search").value.trim().toLowerCase();
   const items=active.filter(x=>x.type===type&&(!query||(x.model+" "+(x.pn||"")).toLowerCase().includes(query)));
-  $(id).innerHTML=items.map(item=>'<tr><td>'+escapeHtml(item.model)+'</td><td>'+escapeHtml(item.pn||"")+'</td><td><input class="editor-row-qty" data-editor-qty="'+item.id+'" aria-label="'+label+' '+escapeHtml(item.model)+' 数量" type="number" min="1" step="1" value="'+item.qty+'"></td>'+(type==="Service"?editorCostCells(item):"")+'<td><button type="button" class="editor-delete" data-editor-delete="'+item.id+'">删除</button></td></tr>').join("")||'<tr><td colspan="'+(type==="Service"?10:4)+'">'+(query?'没有匹配的'+label:'暂无'+label+'行。')+'</td></tr>';
+  $(id).innerHTML=items.map(item=>'<tr><td>'+escapeHtml(item.model)+'</td><td>'+escapeHtml(item.pn||"")+'</td><td><input class="editor-row-qty" data-editor-qty="'+item.id+'" aria-label="'+label+' '+escapeHtml(item.model)+' 数量" type="number" min="1" step="1" value="'+item.qty+'"></td>'+(type==="Service"?editorMarginCells(item):"")+'<td><button type="button" class="editor-delete" data-editor-delete="'+item.id+'">删除</button></td></tr>').join("")||'<tr><td colspan="'+(type==="Service"?7:4)+'">'+(query?'没有匹配的'+label:'暂无'+label+'行。')+'</td></tr>';
  }
  const p=active.filter(x=>x.type==="Product").length,s=active.length-p;
  $("editorSummary").innerHTML='<span>文件：<strong>'+escapeHtml(editorFileName)+'</strong></span><span>产品：<strong>'+p+'</strong></span><span>服务：<strong>'+s+'</strong></span><span>合计：<strong>'+active.length+'</strong></span>';
