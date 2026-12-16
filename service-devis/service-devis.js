@@ -17,7 +17,7 @@ const SERVICE_CATALOG={"ams":[{"sku":"CLS120-AMS-2Year","models":["CLS120"]},{"s
 
 let editorActive=false, headerMode="new";
 const msHeaderKeys={noprojet:"Project",nprojet:"Project",contact:"Contact",emaildecontact:"Email",distributer:"Distributor",distributeur:"Distributor",distributor:"Distributor",revendeur:"Reseller",ndesupport:"Support",date:"Date",validite:"Validity"};
-const msParameters=["clientLevel","roomCount","extraDiscount","msExchange"];
+const msParameters=["clientLevel","roomCount","extraDiscount","msExchange","msClientDiscount","msProjectDiscount"];
 const msIds=[...new Set(Object.values(msHeaderKeys).map(key=>"ms"+key)),"msPromotion",...msParameters];
 const headerDrafts={new:{},service:{},edit:{}};
 $("msPromotion")?.addEventListener("input",()=>{headerDrafts[headerMode].promotionEdited=true});
@@ -38,7 +38,9 @@ function showHeader(mode,force=false){
  if(mode!==headerMode)saveHeaderDraft();
  headerMode=mode;
  const d=headerDrafts[mode],imported=mode!=="new";
- if($("msPricingInputs"))$("msPricingInputs").hidden=imported&&!d.loaded;
+ if($("msPricingInputs"))$("msPricingInputs").hidden=false;
+ for(const id of ["msClientDiscountField","msProjectDiscountField","msImportedHint"])if($(id))$(id).hidden=!imported;
+ if(imported&&$("msImportedHint"))$("msImportedHint").textContent=d.loaded?"以下参数来自原报价，导出时保留原值和公式。":"上传 Devis 后自动读取房间数、客户等级、折扣和汇率。";
  for(const id of msIds){
   const node=$(id);if(!node)continue;
   const value=d.values?.[id]??"";
@@ -51,6 +53,54 @@ function showHeader(mode,force=false){
  }
  prefillMsFields();
 }
+function readPricingHeader(ws,values){
+ const labels={
+  niveauclient:"clientLevel",clientlevel:"clientLevel",
+  remisesmrpniveauclient:"msClientDiscount",remiseniveauclient:"msClientDiscount",
+  nombredesallesdereunion:"roomCount",nombredesalles:"roomCount",nbdesallesdereunion:"roomCount",numberofrooms:"roomCount",numberofmeetingrooms:"roomCount",
+  remisesmrpniveauprojet:"msProjectDiscount",remiseniveauprojet:"msProjectDiscount",
+  autreremisesmrp:"extraDiscount",autreremise:"extraDiscount",
+  tauxdechange:"msExchange",exchangerate:"msExchange"
+ };
+ const refs={clientLevel:"F1",msClientDiscount:"F2",roomCount:"F3",msProjectDiscount:"F4",extraDiscount:"F6",msExchange:"J1"};
+ const found=new Set();
+ for(let r=1;r<=Math.min(9,ws.rowCount);r++){
+  for(let c=3;c<=12;c++){
+   const cell=ws.getRow(r).getCell(c);
+   if(cell.isMerged&&cell.master.address!==cell.address)continue;
+   const id=labels[compactHeaderText(cellVal(cell))];
+   if(!id||found.has(id))continue;
+   found.add(id);
+   let j=c+1;
+   while(j<=14&&ws.getRow(r).getCell(j).master.address===cell.address)j++;
+   const next=ws.getRow(r).getCell(j);
+   const spaced=ws.getRow(r).getCell(j+1);
+   refs[id]=(next.value==null&&j===5&&spaced.value!=null?spaced:next).address;
+  }
+ }
+ const cells={};
+ for(const [id,ref] of Object.entries(refs)){
+  const cell=cells[id]=ws.getCell(ref),v=cellVal(cell);
+  values[id]="";
+  if(v==null||typeof v==="object")continue;
+  const raw=String(v).trim();
+  if(id==="clientLevel"){values[id]=raw;continue}
+  if(!raw)continue;
+  const numeric=Number(raw.replace(/[\s%]/g,"").replace(",","."));
+  if(!Number.isFinite(numeric))continue;
+  const pct=id.endsWith("Discount");
+  const factor=pct&&!raw.includes("%")&&(Math.abs(numeric)<1||String(cell.numFmt).includes("%"))?100:1;
+  values[id]=String(+(numeric*factor).toFixed(8));
+ }
+ const clientFormula=cells.msClientDiscount.formula||"",projectFormula=cells.msProjectDiscount.formula||"";
+ if(!values.msClientDiscount&&/Strategy/i.test(clientFormula)&&/Gold/i.test(clientFormula)){
+  values.msClientDiscount=String(({strategy:5,gold:4,silver:3,certified:2,smrp:0})[values.clientLevel.toLowerCase()]??"");
+ }
+ if(!values.msProjectDiscount&&projectFormula.includes(">=50")&&projectFormula.includes(">=20")&&values.roomCount!==""){
+  const rooms=Number(values.roomCount);
+  values.msProjectDiscount=String(rooms>=50?8:rooms>=20?6:rooms>=10?3:0);
+ }
+}
 function importHeader(mode,ws){
  const d=headerDrafts[mode];
  if(mode===headerMode)saveHeaderDraft();
@@ -62,8 +112,6 @@ function importHeader(mode,ws){
    if(id!=="msPromotion"||cell.formula)locked.add(id);
    let value=typeof v==="object"&&!(v instanceof Date)?(cell.formula?"="+cell.formula:""):String(v??"").trim();
    if(id==="msDate")value=msReadDate(v,ws)||value;
-   if(id==="extraDiscount"&&typeof v==="number")value=String(+(v*100).toFixed(8));
-   if(id==="extraDiscount")value=value.replace("%","").replace(",",".");
    if(id!=="msPromotion"||!d.promotionEdited)values[id]=value;
   }
   for(let n=1;n<=Math.min(9,ws.rowCount);n++){
@@ -71,7 +119,7 @@ function importHeader(mode,ws){
    if(key)read("ms"+key,"B"+n);
    if(compactHeaderText(cellVal(ws.getCell("D"+n)))==="politiquepromotionnelleexceptionnelle")read("msPromotion","F"+n);
   }
-  for(const [i,ref] of ["F1","F3","F6","J1"].entries())read(msParameters[i],ref);
+  readPricingHeader(ws,values);
  }
  headerDrafts[mode]={values:ws?values:{},locked,loaded:!!ws,promotionEdited:!!ws&&d.promotionEdited};
  if(mode===headerMode)showHeader(mode,true);
