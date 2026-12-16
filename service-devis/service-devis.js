@@ -300,7 +300,7 @@ function renderProducts(){
  $("resultTitle").textContent=mode==="product"?"导出产品报价":mode==="service"?"核对服务报价":"核对产品与服务报价";
  $("resultHint").textContent=mode==="service"?"服务行默认沿用原表定价，手动调整 Margin 后按成本重算售价。":"导出使用当前价格表和 Devis 模板；服务默认按 SMRP 报价，修改 Margin 后按成本和毛利率重算售价。";
 
- $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td class="quote-action"><button data-product-remove="${i}" type="button">删除</button></td><td><select data-product-model="${i}">${priceRows.map((x,index)=>({x,index})).filter(({x})=>x.kind==="Product").map(({x,index})=>`<option value="${index}" ${x.sku===p.sku&&x.pn===p.pn&&x.variant===p.variant&&x.smrp===p.smrp?"selected":""}>${escapeHtml(productLabel(x))}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td>${quoteDisplayCells(p).slice(0,2).map(v=>`<td>${v}</td>`).join("")}<td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td>${quoteDisplayCells(p).slice(2).map(v=>`<td>${v}</td>`).join("")}</tr>`).join("");
+ $("productBody").innerHTML=selectedProducts.map((p,i)=>`<tr><td class="quote-action"><button data-product-remove="${i}" type="button">删除</button></td><td><select data-product-model="${i}" title="${escapeHtml(productLabel(p))}">${priceRows.map((x,index)=>({x,index})).filter(({x})=>x.kind==="Product").map(({x,index})=>`<option value="${index}" ${x.sku===p.sku&&x.pn===p.pn&&x.variant===p.variant&&x.smrp===p.smrp?"selected":""}>${escapeHtml(productLabel(x))}</option>`).join("")}</select></td><td>${escapeHtml(p.pn)}</td><td><input data-product-qty="${i}" type="number" min="1" step="1" value="${p.qty}"></td>${quoteDisplayCells(p).slice(0,2).map(v=>`<td>${v}</td>`).join("")}<td>${money(p.fob)}</td><td>${money(p.smrp)}</td><td>${money(p.msrp)}</td>${quoteDisplayCells(p).slice(2).map(v=>`<td>${v}</td>`).join("")}</tr>`).join("");
  $("exportBtn").disabled=mode==="service"?!matches.length:!selectedProducts.length;
  if(mode!=="service"&&selectedProducts.length)$("resultPanel").classList.remove("hide");
 }
@@ -524,7 +524,7 @@ function refreshResult(){
   const q=marginState(m,cost,price);
   const tr=document.createElement("tr");
   tr.innerHTML=`<td class="quote-action"><button type="button" class="remove-row" data-i="${i}" style="background:#b83b36;padding:7px 10px">删除</button></td><td>${escapeHtml(m.product.model)}</td>
-   <td><select class="sku-choice" data-i="${i}">${skuOptions(m)}</select></td>
+   <td><select class="sku-choice" data-i="${i}" title="${escapeHtml(m.selected.sku)}">${skuOptions(m)}</select></td>
    <td class="service-pn">${escapeHtml(m.selected.pn)}</td>
    <td><input class="service-qty" data-i="${i}" type="number" min="1" step="1" value="${m.qty}"></td><td data-discount>${percent(1-q.price/price)}</td><td data-sale>${money(q.price)}</td>
    <td class="fob">${money(m.selected.fob)}</td><td class="smrp">${money(price)}</td><td class="msrp">${money(m.selected.msrp)}</td>
