@@ -732,11 +732,11 @@ function refreshResult(){
    <td>${money(0)}</td><td>0%</td><td>${money(m.selected.fob)}</td><td>${money(cost)}</td><td>${marginInput(m,i,cost,price)}</td><td>${customerMargin(m.selected)}</td>`;
   body.appendChild(tr);
  });
- // Search directly against the product-name column (first column) of the selected service price table.
+ // Native datalist filters the combined SKU and PN.
  renderProducts();
  const searchType=$("serviceType").value;
  const searchRows=priceRows.filter(x=>x.kind===(searchType==="ams"?"AMS":"PrimeCare"));
- $("serviceNameOptions").innerHTML=searchRows.map(x=>`<option value="${escapeHtml(x.sku)}"></option>`).join("");
+ $("serviceNameOptions").innerHTML=searchRows.map(x=>`<option value="${escapeHtml(serviceLabel(x))}"></option>`).join("");
  $("serviceSearch").disabled=!searchRows.length;
  $("addRowBtn").disabled=!searchRows.length;
  document.querySelectorAll(".sku-choice").forEach(el=>el.addEventListener("change",e=>{
@@ -781,12 +781,21 @@ $("scanBtn").addEventListener("click",async()=>{
   runMatch();
  }catch(e){status(e.message||String(e),true)}
 });
+function serviceLabel(x){return x.pn ? x.sku+" · PN "+x.pn : x.sku}
+function serviceChoices(rows,query){
+ const q=query.trim().toLowerCase();
+ if(!q)return [];
+ const exact=rows.filter(x=>[serviceLabel(x),x.sku,x.pn].some(v=>String(v??"").toLowerCase()===q));
+ return exact.length?exact:rows.filter(x=>serviceLabel(x).toLowerCase().includes(q));
+}
 $("addRowBtn").addEventListener("click",()=>{
  const query=$("serviceSearch").value.trim();
- if(!query){status("请先输入要搜索的服务产品名称。",true);return;}
+ if(!query){status("请输入服务名称或 PN。",true);return;}
  const kind=$("serviceType").value==="ams"?"AMS":"PrimeCare";
- const exact=priceRows.find(x=>x.kind===kind&&x.sku.toLowerCase()===query.toLowerCase())||priceRows.find(x=>x.kind===kind&&x.sku.toLowerCase().includes(query.toLowerCase()));
- if(!exact){status("未找到匹配的服务产品，请检查名称。",true);return;}
+ const choices=serviceChoices(priceRows.filter(x=>x.kind===kind),query);
+ if(choices.length>1){status("匹配到多项服务，请从列表选择具体型号和 PN。",true);return;}
+ const exact=choices[0];
+ if(!exact){status("未找到匹配的服务，请检查名称或 PN。",true);return;}
  const baseName=exact.sku.replace(/-\d\s*YEAR$/i,"").replace(/-\dYear$/i,"");
  const candidates=priceRows.filter(x=>x.kind===kind&&x.sku.replace(/-\d\s*YEAR$/i,"").replace(/-\dYear$/i,"")===baseName).sort((a,b)=>a.term-b.term);
  matches.push({product:{model:baseName,pn:exact.pn,qty:1},candidates:candidates.length?candidates:[exact],selected:exact,qty:1});
@@ -795,11 +804,7 @@ $("addRowBtn").addEventListener("click",()=>{
  status(`已添加：${exact.sku}`);
 });
 $("serviceSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();$("addRowBtn").click()}});
-$("serviceSearch").addEventListener("input",()=>{
- const q=$("serviceSearch").value.trim().toLowerCase(),kind=$("serviceType").value==="ams"?"AMS":"PrimeCare";
- const opts=priceRows.filter(x=>x.kind===kind&&(!q||x.sku.toLowerCase().includes(q))).slice(0,30);
- $("serviceNameOptions").innerHTML=opts.map(x=>`<option value="${escapeHtml(x.sku)}"></option>`).join("");
-});
+
 function translateFormula(formula,from,to){
  return formula.replace(/(\$?[A-Z]{1,3})(\$?)(\d+)/g,(all,col,absRow,row)=>absRow==="$"?all:col+absRow+(+row+(to-from)));
 }
@@ -1397,7 +1402,7 @@ function editorRender(){
 for(const type of ["Product","Service"])$("editor"+type+"Search").addEventListener("input",editorRender);
 function editorRefreshSkuOptions(){
  for(const [type,id] of [["Product","editorProductOptions"],["Service","editorServiceOptions"]])
-  $(id).innerHTML=editorCatalog(type).map(x=>'<option value="'+escapeHtml(type==="Product"?productLabel(x):x.sku)+'"></option>').join("");
+  $(id).innerHTML=editorCatalog(type).map(x=>'<option value="'+escapeHtml(type==="Product"?productLabel(x):serviceLabel(x))+'"></option>').join("");
 }
 $("editorToggleBtn").addEventListener("click",()=>setEditorMode(true));
 $("editorFile").addEventListener("change",async()=>{
@@ -1435,10 +1440,10 @@ $("editorWorkspace").addEventListener("click",event=>{
  try{
   if(!editorWb||!editorBuffer)throw new Error("请先上传客户原始 Devis。");
   const type=add.dataset.editorAdd,sku=$("editor"+type+"Sku").value.trim(),qty=Number($("editor"+type+"Qty").value);
-  if(!sku)throw new Error("请输入"+(type==="Product"?"产品型号":"服务 SKU")+"。");
+  if(!sku)throw new Error("请输入"+(type==="Product"?"产品型号":"服务 SKU 或 PN")+"。");
   if(!Number.isSafeInteger(qty)||qty<1)throw new Error("数量必须为大于 0 的整数。");
   const catalog=editorCatalog(type),needle=sku.toLowerCase();
-  const exact=catalog.filter(x=>(type==="Product"?productLabel(x):x.sku).toLowerCase()===needle);
+  const exact=catalog.filter(x=>(type==="Product"?productLabel(x):serviceLabel(x)).toLowerCase()===needle);
   const options=exact.length?exact:catalog.filter(x=>x.sku.toLowerCase()===needle||String(x.pn||"").toLowerCase()===needle);
   const candidates=options.length?options:catalog.filter(x=>x.sku.toLowerCase().includes(needle)||String(x.pn||"").toLowerCase().includes(needle));
   if(candidates.length>1)throw new Error("匹配到多个型号或认证版本，请选择完整型号。");
