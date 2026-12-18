@@ -1903,7 +1903,7 @@ function labelled(label, control, wide = false) {
 
 function input(key, value, type = 'text', attributes = '') {
   if (type === 'date') {
-    return '<input type="text" name="' + key + '" data-date-entry inputmode="numeric" maxlength="10" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="YYYY-MM-DD" value="' + esc(value) + '" ' + attributes + '>';
+    return '<span class="date-entry-wrap"><input type="text" name="' + key + '" data-date-entry inputmode="numeric" maxlength="10" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" placeholder="YYYY-MM-DD" value="' + esc(value) + '" ' + attributes + '><button type="button" class="date-picker-trigger" data-open-date-picker aria-label="打开日期日历" title="选择日期"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg></button><input type="date" class="date-picker-native" data-date-picker tabindex="-1" aria-hidden="true" value="' + esc(value) + '"></span>';
   }
   const maxlength = ['text', 'url'].includes(type) ? ' maxlength="8000"' : '';
   return '<input type="' + type + '" name="' + key + '" value="' + esc(value) + '"' + maxlength + ' ' + attributes + '>';
@@ -2181,6 +2181,28 @@ document.addEventListener('input', event => {
   const valid = !date || (/^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) &&
     new Date(date).toISOString().slice(0, 10) === date);
   field.setCustomValidity(valid ? '' : '请输入有效日期（YYYY-MM-DD）');
+  const picker = field.closest('.date-entry-wrap')?.querySelector('[data-date-picker]');
+  if (picker) picker.value = valid ? date : '';
+});
+form.addEventListener('click', event => {
+  const trigger = event.target.closest('[data-open-date-picker]');
+  if (!trigger) return;
+  const wrapper = trigger.closest('.date-entry-wrap');
+  const textInput = wrapper?.querySelector('[data-date-entry]');
+  const picker = wrapper?.querySelector('[data-date-picker]');
+  if (!picker) return;
+  picker.value = textInput && filterDate(textInput.value) ? textInput.value : '';
+  if (typeof picker.showPicker === 'function') picker.showPicker();
+  else picker.click();
+});
+form.addEventListener('change', event => {
+  const picker = event.target.closest?.('[data-date-picker]');
+  if (!picker) return;
+  const textInput = picker.closest('.date-entry-wrap')?.querySelector('[data-date-entry]');
+  if (!textInput) return;
+  textInput.value = picker.value;
+  textInput.setCustomValidity('');
+  editing.dirty = true;
 });
 form.addEventListener('submit', saveEditor);
 form.addEventListener('click', handleRepeat);
