@@ -7,6 +7,11 @@ button{border:0;border-radius:6px;background:var(--green);color:#fff;padding:5px
 button:hover:not(:disabled){background:#0e593f;box-shadow:none}
 button:disabled{opacity:.45;cursor:not-allowed}
 :focus-visible{outline:3px solid #52ae85;outline-offset:3px}
+.date-control{display:flex;align-items:stretch;gap:6px}
+.date-control #msDate{flex:1;min-width:0}
+.date-picker-button{flex:0 0 40px;padding:0;background:#fff;color:var(--green);border:1px solid var(--line);font-size:20px}
+.date-picker-button:hover:not(:disabled){background:var(--mint);color:var(--green-dark)}
+.date-picker-native{position:fixed!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;padding:0!important;border:0!important}
 .topbar{background:#102d28;color:#fff}
 .topbar-inner{max-width:1240px;margin:auto;padding:15px 26px;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .brand{font-size:16px;font-weight:800;letter-spacing:.04em;text-decoration:none}
