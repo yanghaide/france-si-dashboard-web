@@ -26,6 +26,38 @@ $("msDistributor")?.addEventListener("change",()=>{
  if(match)field.value=match.value;
 });
 $("msPromotion")?.addEventListener("input",()=>{headerDrafts[headerMode].promotionEdited=true});
+const msDateField=$("msDate"),msDatePicker=$("msDatePicker");
+$("msDatePickerButton")?.addEventListener("click",()=>{
+ if(!msDatePicker)return;
+ msDatePicker.value=/^\\d{4}-\\d{2}-\\d{2}$/.test(msDateField?.value||"")?msDateField.value:"";
+ if(typeof msDatePicker.showPicker==="function")msDatePicker.showPicker();else msDatePicker.click();
+});
+if(msDateField){
+ msDateField.addEventListener("input",event=>{
+  const field=event.currentTarget;
+  if(event.isComposing)return;
+  if(/^\\d{4}$/.test(field.value)&&!event.inputType?.startsWith("delete")){
+   field.value+="-";field.setSelectionRange(field.value.length,field.value.length);
+  }else if(/^\\d{4}-\\d{2}$/.test(field.value)&&!event.inputType?.startsWith("delete")){
+   field.value+="-";field.setSelectionRange(field.value.length,field.value.length);
+  }
+  const valid=!field.value||(/^\\d{4}-\\d{2}-\\d{2}$/.test(field.value)&&!Number.isNaN(Date.parse(field.value))&&new Date(field.value).toISOString().slice(0,10)===field.value);
+  field.setCustomValidity(valid?"":"请输入有效日期（YYYY-MM-DD）");
+  if(msDatePicker&&valid)msDatePicker.value=field.value;
+ });
+ msDateField.addEventListener("keydown",event=>{
+  if(event.key==="ArrowDown"&&msDatePicker){
+   event.preventDefault();
+   msDatePicker.value=/^\\d{4}-\\d{2}-\\d{2}$/.test(msDateField.value)?msDateField.value:"";
+   if(typeof msDatePicker.showPicker==="function")msDatePicker.showPicker();else msDatePicker.click();
+  }
+ });
+}
+msDatePicker?.addEventListener("change",()=>{
+ if(!msDateField)return;
+ msDateField.value=msDatePicker.value;msDateField.setCustomValidity("");
+ msDateField.dispatchEvent(new Event("input",{bubbles:true}));
+});
 function msReadDate(v,ws){
  if(typeof v==="number")v=new Date((ws.workbook.properties.date1904?Date.UTC(1904,0,1):Date.UTC(1899,11,30))+Math.round(v)*86400000);
  if(v instanceof Date)return isNaN(v)?"":v.toISOString().slice(0,10);
@@ -52,7 +84,6 @@ function showHeader(mode,force=false){
   if(node.options&&!Array.from(node.options).some(o=>o.value===value)){
    const option=new Option(value||"—",value);option.hidden=true;node.add(option);
   }
-  if(id==="msDate")node.type=value&&!/^\d{4}-\d\d-\d\d$/.test(value)?"text":"date";
   node.value=value;
   node.disabled=mode==="edit"&&d.loaded?d.formulas.has(id):imported&&(msParameters.includes(id)||!!d.locked?.has(id));
  }
