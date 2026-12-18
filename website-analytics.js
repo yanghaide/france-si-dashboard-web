@@ -9,6 +9,24 @@ function status(s,error=false){$("status").textContent=s;$("status").classList.t
 function blank(){for(const k of ["views","clicks","pdf","ppt"])$(k).textContent="—";for(const k of ["content","pages","sources","devices","trend"])$(k).replaceChildren();report=null;$("export").disabled=true;}
 function td(tr,text,tag="td"){const el=document.createElement(tag);el.textContent=text;tr.append(el);return el;}
 function rows(id,data,fn,colspan){const body=$(id);body.replaceChildren();if(!data.length){const tr=document.createElement("tr"),cell=td(tr,"暂无数据");cell.colSpan=colspan;cell.className="empty";body.append(tr);return;}for(const row of data){const tr=document.createElement("tr");fn(tr,row);body.append(tr);}}
+const percent = new Intl.NumberFormat("zh-CN", {style: "percent", maximumFractionDigits: 1});
+function breakdown(id, data, views, label) {
+ const ranked = [...data].sort((a, b) => b.hits - a.hits);
+ rows(id, ranked, (tr, row) => {
+  td(tr, label(row));
+  td(tr, fmt(row.hits));
+  const share = views > 0 ? row.hits / views : 0;
+  const cell = td(tr, views > 0 ? percent.format(share) : "—");
+  if (views > 0) {
+   const bar = document.createElement("progress");
+   bar.className = "share-bar";
+   bar.max = 1;
+   bar.value = share;
+   bar.setAttribute("aria-hidden", "true");
+   cell.append(bar);
+  }
+ }, 3);
+}
 function drawTrend(data,days){
  const svg=$("trend");svg.replaceChildren();$("trend-empty").hidden=data.length>0;
  const points=[],now=new Date(Date.now()+8*3600000),today=now.toISOString().slice(0,10);
@@ -47,9 +65,9 @@ function drawTrend(data,days){
 }
 function render(data){report=data;for(const k of ["views","clicks","pdf","ppt"])$(k).textContent=fmt(data.totals[k]);drawTrend(data.daily,Number($("days").value));
  rows("content",data.content,(tr,r)=>{const cell=td(tr,""),strong=document.createElement("strong");strong.textContent=r.label||r.target||"未命名内容";cell.append(strong);if(r.target){const small=document.createElement("small");small.textContent=r.target;cell.append(small);}const type=td(tr,""),badge=document.createElement("span");badge.className="type";badge.textContent=kinds[r.kind]||r.kind;type.append(badge);td(tr,names[r.page]||r.page);td(tr,fmt(r.hits));},4);
- rows("pages",data.pages,(tr,r)=>{td(tr,names[r.page]||r.page);td(tr,fmt(r.views));td(tr,fmt(r.clicks));},3);
- rows("sources",data.sources,(tr,r)=>{td(tr,r.referrer||"直接访问 / 站内跳转 / 来源未提供");td(tr,fmt(r.hits));},2);
- rows("devices",data.devices,(tr,r)=>{td(tr,({desktop:"电脑",mobile:"手机",tablet:"平板"})[r.device]||r.device);td(tr,fmt(r.hits));},2);
+ rows("pages",[...data.pages].sort((a,b)=>b.views-a.views||b.clicks-a.clicks),(tr,r)=>{td(tr,names[r.page]||r.page);td(tr,fmt(r.views));td(tr,fmt(r.clicks));},3);
+ breakdown("sources", data.sources, data.totals.views, r => r.referrer || "直接访问 / 站内跳转 / 来源未提供");
+ breakdown("devices", data.devices, data.totals.views, r => ({desktop: "电脑", mobile: "手机", tablet: "平板"})[r.device] || r.device);
  $("export").disabled=!data.content.length;
  const date=new Date(data.generated_at).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false});status("已更新："+date+"（北京时间）"+(data.totals.views===0&&data.totals.clicks===0?" · 所选时段暂无数据":""));
 }
