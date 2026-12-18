@@ -23,7 +23,27 @@ function drawTrend(data,days){
  const max=Math.max(1,...points.flatMap(p=>[p.views,p.clicks]));const NS="http://www.w3.org/2000/svg";
  const el=(tag,attrs,text)=>{const n=document.createElementNS(NS,tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;svg.append(n);return n;};
  for(let i=0;i<=4;i++){const y=15+i*42;el("line",{x1:46,x2:985,y1:y,y2:y,stroke:"#e6ede8"});el("text",{x:38,y:y+4,"text-anchor":"end",fill:"#7b8981","font-size":11},Math.round(max*(1-i/4)));}
- const width=939/points.length;points.forEach((p,i)=>{const x=46+i*width;for(const [j,key,color]of [[0,"views","#078855"],[1,"clicks","#68a9d4"]]){const height=p[key]/max*168;const rect=el("rect",{x:x+width*.13+j*width*.36,y:183-height,width:Math.max(1,width*.30),height,fill:color,rx:1});const title=document.createElementNS(NS,"title");title.textContent=p.day+" "+(key==="views"?"浏览":"点击")+": "+p[key];rect.append(title);}if(i===0||i===points.length-1||points.length<=7||i%Math.ceil(points.length/6)===0)el("text",{x:x+width/2,y:210,"text-anchor":"middle",fill:"#7b8981","font-size":11},monthly?p.day:p.day.slice(5));});
+ const xAt = i => points.length === 1 ? 515.5 : 46 + 939 * i / (points.length - 1);
+ const yAt = value => 183 - value / max * 168;
+ for (const [metric, color, label] of [["views", "#078855", "浏览"], ["clicks", "#68a9d4", "点击"]]) {
+  el("polyline", {
+   points: points.map((p, i) => xAt(i) + "," + yAt(p[metric])).join(" "),
+   fill: "none", stroke: color, "stroke-width": 2.5, "stroke-linejoin": "round"
+  });
+  points.forEach((p, i) => {
+   const dot = el("circle", {cx: xAt(i), cy: yAt(p[metric]), r: points.length > 30 ? 2 : 4, fill: color});
+   const title = document.createElementNS(NS, "title");
+   title.textContent = p.day + " " + label + ": " + fmt(p[metric]);
+   dot.append(title);
+  });
+ }
+ const tickCount = Math.min(points.length, 7);
+ for (let tick = 0; tick < tickCount; tick++) {
+  const i = tickCount === 1 ? 0 : Math.round(tick * (points.length - 1) / (tickCount - 1));
+  const {day} = points[i];
+  const anchor = tickCount === 1 ? "middle" : tick === 0 ? "start" : tick === tickCount - 1 ? "end" : "middle";
+  el("text", {x: xAt(i), y: 210, "text-anchor": anchor, fill: "#7b8981", "font-size": 11}, monthly ? day : day.slice(5));
+ }
 }
 function render(data){report=data;for(const k of ["views","clicks","pdf","ppt"])$(k).textContent=fmt(data.totals[k]);drawTrend(data.daily,Number($("days").value));
  rows("content",data.content,(tr,r)=>{const cell=td(tr,""),strong=document.createElement("strong");strong.textContent=r.label||r.target||"未命名内容";cell.append(strong);if(r.target){const small=document.createElement("small");small.textContent=r.target;cell.append(small);}const type=td(tr,""),badge=document.createElement("span");badge.className="type";badge.textContent=kinds[r.kind]||r.kind;type.append(badge);td(tr,names[r.page]||r.page);td(tr,fmt(r.hits));},4);
