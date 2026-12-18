@@ -335,6 +335,12 @@ th:last-child, td:last-child { width: 64px; }
 }
 .edit-field textarea { resize: vertical; }
 .edit-field input[readonly] { background: #f5f6f8; color: #596474; }
+.date-entry-wrap { display: flex; align-items: stretch; gap: 5px; min-width: 0; }
+.date-entry-wrap > [data-date-entry] { flex: 1; width: 0; }
+.date-picker-trigger { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 39px; width: 39px; min-height: 39px; padding: 0; border: 1px solid #bfcbd8; border-radius: 7px; background: #fff; color: #526477; cursor: pointer; }
+.date-picker-trigger:hover { background: #f2f5f8; border-color: #91a3b6; color: var(--accent); }
+.date-picker-trigger svg { width: 17px; height: 17px; }
+.date-picker-native { position: fixed; width: 1px !important; height: 1px !important; min-height: 1px !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
 .edit-field:has(input[name]) { scroll-margin-top: 15px; }
 .repeat-field { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 0 10px; scroll-margin-top: 12px; }
 .repeat-count { padding: 1px 6px; margin-left: 3px; border-radius: 7px; color: var(--muted); background: #e9eef4; font-size: 12px; }
