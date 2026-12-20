@@ -6,7 +6,7 @@ const kinds={link:"页面 / 链接",pdf:"PDF 下载",ppt:"PPT",guide:"指南",to
 
 let report=null,generation=0;
 function status(s,error=false){$("status").textContent=s;$("status").classList.toggle("error",error);}
-function blank(){for(const k of ["views","clicks","pdf","ppt"])$(k).textContent="—";for(const k of ["content","pages","sources","devices","trend"])$(k).replaceChildren();report=null;$("export").disabled=true;}
+function blank(){resetTrend();for(const k of ["views","clicks","pdf","ppt"])$(k).textContent="—";for(const k of ["content","pages","sources","devices","trend"])$(k).replaceChildren();report=null;$("export").disabled=true;}
 function td(tr,text,tag="td"){const el=document.createElement(tag);el.textContent=text;tr.append(el);return el;}
 function rows(id,data,fn,colspan){const body=$(id);body.replaceChildren();if(!data.length){const tr=document.createElement("tr"),cell=td(tr,"暂无数据");cell.colSpan=colspan;cell.className="empty";body.append(tr);return;}for(const row of data){const tr=document.createElement("tr");fn(tr,row);body.append(tr);}}
 const percent = new Intl.NumberFormat("zh-CN", {style: "percent", maximumFractionDigits: 1});
@@ -27,7 +27,15 @@ function breakdown(id, data, views, label) {
   }
  }, 3);
 }
+function resetTrend(){
+ const svg=$('trend');
+ $('trend-info').hidden=true;
+ svg.onclick=svg.onpointermove=svg.onpointerleave=svg.onkeydown=null;
+ svg.removeAttribute('tabindex');
+ $('trend-prev').onclick=$('trend-next').onclick=null;
+}
 function drawTrend(data,days){
+ resetTrend();
  const svg=$("trend");svg.replaceChildren();$("trend-empty").hidden=data.length>0;
  const points=[],now=new Date(Date.now()+8*3600000),today=now.toISOString().slice(0,10);
  const start=days?new Date(Date.parse(today)-(days-1)*86400000).toISOString().slice(0,10):data[0]?.day||today;
@@ -50,18 +58,56 @@ function drawTrend(data,days){
   });
   points.forEach((p, i) => {
    const dot = el("circle", {cx: xAt(i), cy: yAt(p[metric]), r: points.length > 30 ? 2 : 4, fill: color});
-   const title = document.createElementNS(NS, "title");
-   title.textContent = p.day + " " + label + ": " + fmt(p[metric]);
-   dot.append(title);
+   dot.setAttribute("pointer-events","none");
   });
  }
- const tickCount = Math.min(points.length, 7);
+ const tickCount = Math.min(points.length, svg.clientWidth < 480 ? 4 : 7);
  for (let tick = 0; tick < tickCount; tick++) {
   const i = tickCount === 1 ? 0 : Math.round(tick * (points.length - 1) / (tickCount - 1));
   const {day} = points[i];
   const anchor = tickCount === 1 ? "middle" : tick === 0 ? "start" : tick === tickCount - 1 ? "end" : "middle";
-  el("text", {x: xAt(i), y: 210, "text-anchor": anchor, fill: "#7b8981", "font-size": 11}, monthly ? day : day.slice(5));
+  el("text", {"data-index":i,x: xAt(i), y: 210, "text-anchor": anchor, fill: "#7b8981", "font-size": 11}, monthly ? day : day.slice(5));
  }
+ if(!data.length||!points.length)return;
+ const last=points.length-1,prev=$('trend-prev'),next=$('trend-next');
+ const guide=el('line',{y1:9,y2:186,stroke:'#617f72','stroke-dasharray':'4 4','pointer-events':'none'});
+ const marks=['#078855','#68a9d4'].map(fill=>el('circle',{r:6,fill,stroke:'white','stroke-width':2,'pointer-events':'none'}));
+ let selected=last,visible=-1,pinned=false;
+ function show(i){
+  if(i===visible)return;
+  visible=i;
+  const point=points[i],x=xAt(i);
+  guide.setAttribute('x1',x);guide.setAttribute('x2',x);
+  marks.forEach((dot,j)=>{
+   dot.setAttribute('cx',x);dot.setAttribute('cy',yAt(j?point.clicks:point.views));
+   dot.setAttribute('r',!j&&point.views===point.clicks?10:6);
+  });
+  $('trend-date').textContent=point.day+(monthly?' 月汇总':'');
+  $('trend-views').textContent=fmt(point.views);
+  $('trend-clicks').textContent=fmt(point.clicks);
+  prev.disabled=i===0;next.disabled=i===last;
+ }
+ function nearest(e){
+  if(e.target.hasAttribute('data-index'))return Number(e.target.getAttribute('data-index'));
+  const m=svg.getScreenCTM();
+  if(!m)return selected;
+  const x=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse()).x;
+  return Math.max(0,Math.min(last,Math.round((x-xAt(0))*last/939)));
+ }
+ function pick(i){pinned=true;selected=Math.max(0,Math.min(last,i));show(selected)}
+ svg.onclick=e=>{const i=nearest(e);if(pinned&&selected===i)pinned=false;else pick(i)};
+ svg.onpointermove=e=>{if(!pinned&&e.pointerType==='mouse')show(nearest(e))};
+ svg.onpointerleave=()=>show(selected);
+ svg.tabIndex=0;
+ svg.setAttribute('aria-label',(monthly?'按月':'按日')+'浏览与点击趋势，点击选择或按左右方向键切换');
+ svg.onkeydown=e=>{
+  if(e.key==='Escape'){pinned=false;show(selected);return}
+  const dest={ArrowLeft:visible-1,ArrowRight:visible+1,Home:0,End:last};
+  if(Object.hasOwn(dest,e.key)){e.preventDefault();pick(dest[e.key])}
+ };
+ prev.onclick=()=>pick(selected-1);next.onclick=()=>pick(selected+1);
+ prev.setAttribute('aria-label',monthly?'上个月':'上一天');next.setAttribute('aria-label',monthly?'下个月':'下一天');
+ $('trend-info').hidden=false;show(last);
 }
 function render(data){report=data;for(const k of ["views","clicks","pdf","ppt"])$(k).textContent=fmt(data.totals[k]);drawTrend(data.daily,Number($("days").value));
  rows("content",data.content,(tr,r)=>{const cell=td(tr,""),strong=document.createElement("strong");strong.textContent=r.label||r.target||"未命名内容";cell.append(strong);if(r.target){const small=document.createElement("small");small.textContent=r.target;cell.append(small);}const type=td(tr,""),badge=document.createElement("span");badge.className="type";badge.textContent=kinds[r.kind]||r.kind;type.append(badge);td(tr,names[r.page]||r.page);td(tr,fmt(r.hits));},4);
