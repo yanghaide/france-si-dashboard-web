@@ -59,7 +59,7 @@ export function setupAccueil(host, visit, detail){
  q('dialog button').onclick=()=>dlg.close();root.querySelectorAll('article button').forEach((b,i)=>b.onclick=()=>more(i));
  root.querySelectorAll('footer button').forEach((b,i)=>b.onclick=()=>visit(i?'kpi':'upsell'));
  const icons=['M16 20v-2a6 5 0 0 0-12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3 0 7m1 3q4 1 3 6','M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z M3 10h18','M4 4h16q2 0 2 2v10q0 2-2 2H9l-6 4V6Q3 4 4 4 M8 9h9m-9 4h5','M21 12a9 9 0 1 1-9-9h3 M8 11l4 4 9-11'];
- ['SI 客户','未归档项目','方案咨询','未完成待办'].forEach((t,i)=>{let b=document.createElement('button');b.className='metric';b.innerHTML='<i style="--c:'+['#226ad4','#098675','#8650c2','#c06321'][i]+'"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="'+icons[i]+'"/></svg></i><small>'+t+'</small><strong>—</strong>';b.onclick=()=>i===3?more(0):visit(['si','project','consultation'][i]);q('.grid').append(b)});
+ ['SI 客户','项目','方案咨询','未完成待办'].forEach((t,i)=>{let b=document.createElement('button');b.className='metric';b.innerHTML='<i style="--c:'+['#226ad4','#098675','#8650c2','#c06321'][i]+'"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="'+icons[i]+'"/></svg></i><small>'+t+'</small><strong>—</strong>';b.onclick=()=>i===3?more(0):visit(['si','project','consultation'][i]);q('.grid').append(b)});
  draw(q('#todo'),0);draw(q('#news'),1);
  return (boards,today)=>{
  day=today;lists=[[],[]];let counts=[];
