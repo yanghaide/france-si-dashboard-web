@@ -1,4 +1,5 @@
 import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261214-traffic-shortcut';
+import { setupAccueil } from './home.js?v=20261220a';
 await ready();
 const projectStages = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', '丢单', '搁置', '其他'];
 const projectWinLabel = value => value === '是' ? '已赢单' : '未赢单';
@@ -902,11 +903,13 @@ function applyBoardData(data, fromCache=false) {
     fieldFilters.get(kind).refresh();
     renderBoard(kind);
   }
+  refreshAccueil?.(boards,kpiToday());
   updateKpiData(data.kpi);
   upRenderGoals();
 }
 
 function loadError(error) {
+  if (state.tab==='home') showWorkspace('si');
   element('kpi-cards').innerHTML = '<div class="empty" role="alert"><p>' + esc(error.message) + '</p>' +
     action('重新加载', 'outline', 'data-retry') + '</div>';
   for (const kind of Object.keys(boards)) {
@@ -919,7 +922,8 @@ function showWorkspace(kind, push = false) {
   if(typeof accessScope!=='undefined'&&accessScope==='upsell')kind='upsell';
   state.tab = kind;
   if (kind === 'upsell' && !up.loaded) loadUpsell();
-  const tabs = { upsell: ['upsell-board','tab-upsell'], si: ['si-board', 'tab-si'], project: ['project-board', 'tab-projects'], consultation: ['consultation-board', 'tab-consultations'], kpi: ['kpi-board', 'tab-kpi'] };
+  document.querySelector('#main .intro').hidden = kind==='home';
+  const tabs = { home:['home-board','tab-home'], upsell: ['upsell-board','tab-upsell'], si: ['si-board', 'tab-si'], project: ['project-board', 'tab-projects'], consultation: ['consultation-board', 'tab-consultations'], kpi: ['kpi-board', 'tab-kpi'] };
   const id = tabs[kind][0];
   if (push && location.hash !== '#' + id) history.pushState(null, '', '#' + id);
   for (const [name, [boardId, tabId]] of Object.entries(tabs)) {
@@ -1123,7 +1127,8 @@ function initApp() {
     boards.project.archived = !boards.project.archived;
     refreshFilters('project');
   });
-  const fromHash = () => showWorkspace(({ '#upsell-board': 'upsell', '#project-board': 'project', '#consultation-board': 'consultation', '#kpi-board': 'kpi' })[location.hash] || 'si');
+  element('tab-home').addEventListener('click', event => {event.preventDefault(); showWorkspace('home',true);});
+  const fromHash = () => showWorkspace(({ '#home-board':'home', '#si-board':'si', '#upsell-board': 'upsell', '#project-board': 'project', '#consultation-board': 'consultation', '#kpi-board': 'kpi' })[location.hash] || (location.hash ? 'si':'home'));
   window.addEventListener('popstate', fromHash);
   window.addEventListener('hashchange', fromHash);
   window.addEventListener('focus', scheduleBoardSync);
@@ -1135,7 +1140,7 @@ function initApp() {
     if (details.open) return;
     state.active = null;
     state.detailHistory = [];
-    (state.trigger?.isConnected ? state.trigger : element(state.tab === 'upsell' ? 'up-search' : state.tab === 'kpi' ? 'kpi-search' : boards[state.tab].searchId)).focus({ preventScroll: true });
+    (state.trigger?.isConnected ? state.trigger : element(state.tab === 'upsell' ? 'up-search' : state.tab === 'kpi' ? 'kpi-search' : state.tab === 'home' ? 'tab-home' : boards[state.tab].searchId)).focus({ preventScroll: true });
   });
   details.addEventListener('change', event => {
     const siTodo = event.target.closest('[data-inline-si]');
@@ -2225,4 +2230,6 @@ deleteDialog.addEventListener('cancel', event => {
   if (element('delete-confirm').disabled) event.preventDefault();
 });
 element('delete-confirm').addEventListener('click', confirmDelete);
+const refreshAccueil = accessScope!=='upsell' && accessScope!=='devis' ? setupAccueil(element('home-board'),kind=>showWorkspace(kind,true),openDetails) : null;
+if (!refreshAccueil) element('tab-home').hidden=true;
 initApp();
