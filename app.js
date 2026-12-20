@@ -1,5 +1,5 @@
-import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261214-traffic-shortcut';
-import { setupAccueil } from './home.js?v=20261220a';
+import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261220-tasks';
+import { setupAccueil } from './home.js?v=20261220-tasks';
 await ready();
 const projectStages = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', '丢单', '搁置', '其他'];
 const projectWinLabel = value => value === '是' ? '已赢单' : '未赢单';
@@ -2230,6 +2230,12 @@ deleteDialog.addEventListener('cancel', event => {
   if (element('delete-confirm').disabled) event.preventDefault();
 });
 element('delete-confirm').addEventListener('click', confirmDelete);
-const refreshAccueil = accessScope!=='upsell' && accessScope!=='devis' ? setupAccueil(element('home-board'),kind=>showWorkspace(kind,true),openDetails) : null;
+const refreshAccueil = accessScope!=='upsell' && accessScope!=='devis' ? setupAccueil(element('home-board'),kind=>showWorkspace(kind,true),openDetails,async(kind,row,todos)=>{
+ const current=findRecord(kind,row.id);
+ if(!current||current.revision!==row.revision||JSON.stringify(current.todos)!==JSON.stringify(row.todos))throw Error('原记录已更新，请重新打开待办。');
+ const project=kind==='project';
+ const saved=await mutate(kind,row,project?'PATCH':'PUT',project?{todos}:{...row,todos});
+ await afterMutation('已更新待办',saved);
+}) : null;
 if (!refreshAccueil) element('tab-home').hidden=true;
 initApp();

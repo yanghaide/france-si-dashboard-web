@@ -224,3 +224,18 @@ export async function ready() {
   showLogin();
   await loginCompleted;
 }
+
+export async function personalTasks(method='GET',task=null,body){
+ const current=await session();
+ if(!current?.access_token) throw Error('请重新登录');
+ const params=new URLSearchParams({select:'id,title,due_on,done,revision'});
+ if(task){params.set('id','eq.'+task.id);params.set('revision','eq.'+task.revision)}
+ if(method==='GET')params.set('order','created_at.desc');
+ const res=await fetch(config.url+'/rest/v1/si_personal_tasks?'+params,{
+ method,cache:'no-store',headers:{apikey:config.key,Authorization:'Bearer '+current.access_token,
+ 'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify(body)});
+ if(!res.ok)throw Error('待办同步失败，请检查网络和登录状态。');
+ const rows=await res.json();
+ if(method!=='GET'&&!rows.length)throw Error('这条待办已在其他设备更新，请刷新后重试。');
+ return rows;
+}
