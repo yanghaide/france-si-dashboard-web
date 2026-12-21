@@ -5,14 +5,14 @@ export function setupAccueil(host, visit, detail, writeTodos){
  :host{display:block;color:#193552;font:16px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
  :host([hidden]){display:none}
  *{box-sizing:border-box}button,a{font:inherit;text-decoration:none;color:inherit;border:none;cursor:pointer;background:none;padding:0;text-align:left}button:hover,a:hover{background:#edf6ff}a,button{border-radius:12px}
- aside{overflow:hidden;isolation:isolate;position:relative;border-radius:25px;padding:26px 4%;background:#deefff}
+ aside{overflow:hidden;isolation:isolate;position:relative;border-radius:22px;padding:22px 3.5%;background:#deefff}
  aside>svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
- h1{font-size:clamp(27px,3.4vw,39px);letter-spacing:-1px;margin:6px 0 22px}small{color:#516880;font-size:14px}
+ h1{font-size:clamp(26px,3vw,36px);letter-spacing:-1px;margin:5px 0 14px}small{color:#516880;font-size:14px}
  .row,header,.city,.entry,footer{display:flex;align-items:center;gap:12px}
  .city{gap:10px}.city+.city{border-left:1px solid #92adc4;padding-left:20px;margin-left:8px}
  time{font-size:23px;font-weight:600;font-variant-numeric:tabular-nums}
  .grid,.panels{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:20px}
- .panels{grid-template-columns:1fr 1fr}article,.metric,footer{background:white;border:1px solid #e3ebf5;box-shadow:0 4px 18px #22396005;border-radius:20px;min-width:0}
+ .panels{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}article,.metric,footer{background:white;border:1px solid #e3ebf5;box-shadow:0 4px 18px #22396005;border-radius:20px;min-width:0}
  .metric{display:grid;grid-template-columns:auto 1fr;gap:0 16px;align-items:center;padding:19px}
  i{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;grid-row:span 2;color:var(--c);background:color-mix(in srgb,currentColor 10%,white)}
  i svg{width:23px;height:23px}.metric strong{font-size:28px;line-height:1.2}
@@ -22,24 +22,55 @@ export function setupAccueil(host, visit, detail, writeTodos){
  .entry small{font-size:13px;margin-top:4px}.entry em{font-weight:500;font-style:normal;font-size:13px;white-space:nowrap;color:#526a81}
  .entry em.late{color:#b44b32;background:#fff1e9;padding:4px 8px;border-radius:9px}
  footer{margin:18px 0;flex-wrap:wrap;padding:9px 18px;gap:5px}footer b{margin-right:12px;font-size:15px}
- dialog{color:inherit;width:min(520px,92vw);max-height:78vh;border:0;border-radius:20px;padding:20px}dialog::backdrop{background:#0b254455}p{color:#58738c;font-size:15px}
+ dialog{color:inherit;width:min(560px,92vw);max-height:calc(100dvh - 32px);border:1px solid #dce7f5;border-radius:20px;padding:22px;box-shadow:0 22px 70px #142d5233}dialog::backdrop{background:#0b254466}p{color:#58738c;font-size:15px}
  @media(max-width:850px){.grid,.panels{gap:10px}.metric{padding:14px;gap:3px 10px}i{height:36px;width:36px;border-radius:12px}article{padding:14px}.metric strong{font-size:24px}}
  @media(max-width:700px){.grid{grid-template-columns:1fr 1fr}.panels{grid-template-columns:1fr}.city{display:block}.city small{display:block}time{font-size:20px}aside>svg{width:120%;left:-14%}aside{padding:20px 5%}footer{padding:10px}footer b{width:100%;padding-left:10px}}
- .taskTabs,.taskRow,.meta,.taskActions{display:flex;align-items:center;gap:6px}
- .taskTabs button,.taskActions button,.pencil,.remove{font-size:14px;padding:8px;color:#2463b8;min-height:40px}
- .taskTabs [aria-pressed=true]{background:#e9f2ff}.taskScroll{max-height:310px;overflow:auto}
- .taskRow{border-bottom:1px solid #eaf0f7;padding:9px 0}.taskRow>div{min-width:0;flex:1}
- .taskTitle{overflow-wrap:anywhere;width:100%;font-size:16px;min-height:30px}
- .taskRow:has(:checked) .taskTitle{text-decoration:line-through;color:#728195}
- .taskRow label{padding:10px 5px 10px 0;cursor:pointer}.taskRow input{margin:0;width:21px;height:21px;accent-color:#226ad4}
- .meta{flex-wrap:wrap}.meta button,.meta small{font-size:13px;color:#526b83;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- .meta button:enabled{color:#215ca3}.meta button:disabled{cursor:default}
- .remove{color:#b64234}.taskActions{justify-content:flex-end}
- #taskAdd,#taskSubmit{background:#2264cd;color:white;padding:9px 13px}
- #taskForm label{display:block;margin:14px 0;font-size:14px}
- #taskForm input,#taskForm select{display:block;margin-top:6px;min-width:0;width:100%;background:#f7f9fc;border:1px solid #dce5ee;border-radius:12px;font:inherit;font-size:16px;padding:11px;color:inherit;min-height:46px}
+ .taskPanel header{flex-wrap:wrap;margin-bottom:14px}
+ .taskTabs,.meta,.taskActions{display:flex;align-items:center;gap:6px}
+ .taskTabs{width:fit-content;padding:4px;background:#eff4fa;border-radius:12px;margin-bottom:12px}
+ .taskTabs button,.taskActions button{font-size:14px;padding:8px 11px;color:#375679;min-height:40px}
+ .taskTabs button{min-height:34px;border-radius:8px}
+ .taskTabs [aria-pressed=true]{background:white;color:#194e9b;font-weight:650;box-shadow:0 1px 4px #1736541a}
+ .taskTabs span{margin-left:6px;font-variant-numeric:tabular-nums}
+ .taskScroll{max-height:374px;overflow:auto;scrollbar-width:thin}
+ .taskRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:10px;padding:11px 4px}
+ .taskRow+.taskRow{border-top:1px solid #eaf0f7}
+ .taskTitle{overflow-wrap:anywhere;max-width:100%;font-weight:600;font-size:16px;min-height:27px;border-radius:5px}
+ .taskTitle:hover{text-decoration:underline;text-underline-offset:3px}
+ .taskRow:has(:checked) .taskTitle{text-decoration:line-through;color:#64768a}
+ .taskCheck{display:grid;place-items:center;width:28px;height:32px;cursor:pointer}
+ .taskRow input{margin:0;width:19px;height:19px;accent-color:#226ad4;cursor:pointer}
+ .meta{flex-wrap:wrap;margin-top:4px}
+ .meta button,.meta small{font-size:13px;color:#516880;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .meta button,.meta .private,.meta .deadline{padding:3px 8px;border-radius:6px;background:#f0f4f8}
+ .meta button{background:#edf4ff;color:#215ca3}
+ .meta button:hover{background:#dceaff}
+ .meta .late{background:#fff0e9;color:#a23723}.meta .today{background:#fff5db;color:#82521a}
+ .remove{min-height:36px;padding:6px 8px;color:#685c61;font-size:14px;border-radius:8px}
+ .remove:hover{background:#fff0ed;color:#a03526}
+ .taskActions{justify-content:flex-end}
+ #taskAdd,#taskSubmit{background:#2264cd;color:white;font-weight:600;padding:9px 13px}
+ #taskAdd:hover,#taskSubmit:hover{background:#194fa9}
+ #taskSubmit:disabled{opacity:.65;cursor:wait}
+ .taskEmpty{padding:24px 12px;margin:0;text-align:center;background:#f6f8fb;border:1px dashed #dce6f2;border-radius:12px}
+ #taskForm label,.fieldTitle{display:block;margin:0 0 6px;font-size:14px;font-weight:600}
+ .taskField{margin-top:14px}
+ #taskForm input,.savedLink{display:block;min-width:0;width:100%;background:#f7f9fc;border:1px solid #d4dfeb;border-radius:10px;font:inherit;padding:10px 11px;color:inherit;min-height:44px}
+ .savedLink{overflow-wrap:anywhere}
+ .linkInput{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+ .linkInput button{font-size:14px;padding:11px;color:#215ca3;white-space:nowrap}
+ .linkHelp{display:block;margin-top:6px;font-size:13px}
+ #linkOptions{margin:6px 0 0;padding:4px;max-height:188px;overflow:auto;list-style:none;border:1px solid #dce7f5;border-radius:10px}
+ #linkOptions [role=option]{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:9px;padding:8px;border-radius:6px;cursor:pointer;overflow-wrap:anywhere;font-size:14px}
+ #linkOptions [aria-selected=true],#linkOptions [role=option]:hover{background:#e9f2ff}
+ .linkKind{font-size:12px;padding:1px 5px;border-radius:4px;background:#eef4fb;color:#375679}
+ .linkContext{display:block;color:#516880;font-size:13px;margin-top:2px}
+ #linkEmpty{margin:6px 0 0}
+ #taskForm .taskActions{margin-top:16px}
  [role=status]{color:#a53b31;font-size:14px;margin:6px 0}
- @media(max-width:440px){.taskRow{gap:3px}.remove,.pencil{padding:6px}.taskActions{gap:1px}}
+ [role=status]:empty{display:none}
+ :focus-visible{outline:2px solid #2264cd;outline-offset:2px}
+ @media(max-width:440px){.taskRow{gap:6px}.remove{padding-inline:5px}.taskActions{gap:3px}dialog{padding:17px}}
  </style>
  <aside><svg viewBox="0 0 1000 250" preserveAspectRatio="none" aria-hidden="true">
 <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#8fc9ff"/><stop offset=".6" stop-color="#fff0d7"/></linearGradient><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#92d8f0"/><stop offset="1" stop-color="#438aca"/></linearGradient><linearGradient id="fade"><stop stop-color="#e7f4ff"/><stop offset=".26" stop-color="#e7f4ff" stop-opacity=".97"/><stop offset=".68" stop-color="#e7f4ff" stop-opacity="0"/></linearGradient></defs>
@@ -53,13 +84,20 @@ export function setupAccueil(host, visit, detail, writeTodos){
 <path fill="#fff" d="M646 185V119L615 185ZM651 135V185H671Z"/><path fill="#203e60" d="M610 189H678L667 197H625Z"/><path stroke="#305679" stroke-width="2" fill="none" d="M545 53q9 0 13 6 5-8 14-8m32 29q6 0 9 4 4-5 10-6"/>
 <path fill="url(#fade)" d="M0 0H1000V250H0Z"/></svg><small id="today"></small><h1>法国 SI 工作台</h1><div class="row"><div class="city"><small>北京</small><time></time></div><div class="city"><small>巴黎</small><time></time></div></div></aside>
  <div class="grid"></div>
- <div class="panels"><article><header><h2>待办</h2><div class="taskActions"><button>查看全部</button><button id="taskAdd">＋ 新增</button></div></header><p role="status" id="taskError"></p><div id="todo"></div></article><article><header><h2>最近动态</h2><button>查看全部</button></header><div id="news"></div></article></div>
+ <div class="panels"><article class="taskPanel"><header><h2>待办</h2><div class="taskActions"><button>查看全部</button><button id="taskAdd">＋ 新增待办</button></div></header><p role="status" id="taskError"></p><div id="todo"></div></article><article><header><h2>最近动态</h2><button>查看全部</button></header><div id="news"></div></article></div>
  <footer><b>常用工具</b><button>Upsell 跟进</button><button>KPI 看板</button><a href="./service-devis/">Devis 报价</a><a target="_blank" rel="noopener" href="https://yealinkfr.pages.dev/">法国资源中心</a><a target="_blank" rel="noopener" href="https://support.yealink.com/">技术支持</a></footer>
- <dialog><header><h2></h2><button>关闭</button></header><p id="listError" role="status"></p><div></div></dialog>
- <dialog id="taskEdit"><form id="taskForm"><h2 id="taskCaption"></h2>
- <label>待办内容<input id="taskText" maxlength="300" required placeholder="输入要做的事"></label>
- <label>截止日期（可选）<input type="date" id="taskDue"></label>
- <label>关联记录<select id="taskLink"></select></label>
+ <dialog aria-labelledby="listCaption"><header><h2 id="listCaption"></h2><button>关闭</button></header><p id="listError" role="status"></p><div></div></dialog>
+ <dialog id="taskEdit" aria-labelledby="taskCaption"><form id="taskForm"><h2 id="taskCaption"></h2>
+ <div class="taskField"><label for="taskText">待办内容</label><input id="taskText" maxlength="300" required placeholder="输入要做的事"></div>
+ <div class="taskField"><label for="taskDue">截止日期（可选）</label><input type="date" id="taskDue"></div>
+ <div class="taskField" id="linkPicker">
+ <label for="taskLink">关联记录（可选）</label>
+ <div class="linkInput"><input id="taskLink" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="linkOptions" aria-describedby="linkHelp" autocomplete="off" placeholder="搜索 SI、项目或方案咨询"><button id="linkClear" type="button" hidden>清除</button></div>
+ <ul id="linkOptions" role="listbox" aria-label="关联记录" hidden></ul>
+ <p id="linkEmpty" role="status" hidden>未找到匹配的记录</p>
+ <small class="linkHelp" id="linkHelp">留空时保存为独立待办，仅自己可见。</small>
+ </div>
+ <div class="taskField" id="savedLink" hidden><span class="fieldTitle">关联记录</span><div class="savedLink"></div></div>
  <p id="editError" role="status"></p><div class="taskActions"><button type="button" id="taskCancel">取消</button><button id="taskSubmit">保存</button></div></form></dialog>`;
  const q=s=>root.querySelector(s),dlg=q('dialog');
  const clock=()=>{let d=new Date();q('#today').textContent='YEALINK FRANCE    /    '+d.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Shanghai'});root.querySelectorAll('time').forEach((e,i)=>e.textContent=d.toLocaleTimeString('en-GB',{timeZone:i?'Europe/Paris':'Asia/Shanghai',hour:'2-digit',minute:'2-digit'}))};clock();setInterval(clock,15000);
@@ -85,7 +123,11 @@ export function setupAccueil(host, visit, detail, writeTodos){
 
  let source=null,personal=[],showDone=false,busy=false,seq=0;
  const edit=q('#taskEdit'),form=q('#taskForm'),title=q('#taskText'),due=q('#taskDue'),link=q('#taskLink');
+ const linkOptions=q('#linkOptions'),linkEmpty=q('#linkEmpty'),linkClear=q('#linkClear');
  const labels={si:'SI',project:'项目',consultation:'咨询'};
+ const linkLabel=({kind,row})=>labels[kind]+' · '+row.name;
+ const privateLabel='独立待办（仅自己可见）';
+ let selectedLink=null,matches=[],highlighted=-1;
  const error=q('#taskError');
  async function sync(){
    if(busy)return;
@@ -97,47 +139,139 @@ export function setupAccueil(host, visit, detail, writeTodos){
  function showTasks(box,all){
   box.replaceChildren();
   const tabs=document.createElement('div');tabs.className='taskTabs';
-  [false,true].forEach((done,i)=>{
-    const b=document.createElement('button');b.textContent=(done?'已完成':'未完成')+' '+lists[0].filter(t=>!!t.item.done===done).length;
-    b.setAttribute('aria-pressed',done===showDone);b.onclick=()=>{showDone=done;refresh()};tabs.append(b)
+  [false,true].forEach(done=>{
+    const b=document.createElement('button'),count=document.createElement('span');
+    b.textContent=done?'已完成':'未完成';count.textContent=lists[0].filter(t=>!!t.item.done===done).length;
+    b.append(count);b.setAttribute('aria-pressed',done===showDone);
+    b.onclick=()=>{
+      if(showDone===done)return;
+      showDone=done;refresh();
+      box.querySelector('.taskTabs [aria-pressed=true]').focus();
+    };
+    tabs.append(b)
   });
   box.append(tabs);
   const list=document.createElement('div');list.className=all?'':'taskScroll';box.append(list);
   const rows=lists[0].filter(t=>!!t.item.done===showDone);
-  if(!rows.length){const p=document.createElement('p');p.textContent=!day?'正在读取待办…':showDone?'暂无已完成事项':'暂无未完成事项';list.append(p)}
+  if(!rows.length){const p=document.createElement('p');p.className='taskEmpty';p.textContent=!day?'正在读取待办…':showDone?'暂无已完成事项':'未完成的待办会显示在这里';list.append(p)}
   rows.forEach(t=>{
    const {kind,row,item}=t,b=document.createElement('div');
    b.className='taskRow';
-   b.innerHTML='<label><input type="checkbox"></label><div><button class="taskTitle"></button><div class="meta"><button></button><small></small></div></div><button class="pencil">编辑</button><button class="remove">删除</button>';
-   const check=b.querySelector('input'),name=b.querySelector('.taskTitle'),src=b.querySelector('.meta button'),date=b.querySelector('small');
+   b.innerHTML='<label class="taskCheck"><input type="checkbox"></label><div><button class="taskTitle"></button><div class="meta"></div></div><button class="remove">删除</button>';
+   const check=b.querySelector('input'),name=b.querySelector('.taskTitle'),meta=b.querySelector('.meta'),remove=b.querySelector('.remove');
    name.textContent=item.text;check.checked=!!item.done;
    check.setAttribute('aria-label',(item.done?'重新打开 ':'完成 ')+item.text);
    check.onchange=()=>{check.checked=!!item.done;save(t,{done:!item.done})};
-   name.onclick=b.querySelector('.pencil').onclick=()=>editor(t);
-   src.textContent=kind?labels[kind]+' · '+row.name:'独立待办';
-   if(kind)src.onclick=()=>{dlg.close();detail(kind,row,src)};else src.disabled=true;
-   if(item.date){let late=!item.done&&item.date<day;date.textContent=(late?'逾期 ':'')+(item.date===day?'今天':item.date);if(late)date.style.color='#b84129'}
-   b.querySelector('.remove').onclick=()=>{if(confirm('删除「'+item.text+'」？'+(kind?'原记录中的这条待办也会删除。':'')))save(t,null)};
+   name.setAttribute('aria-label','编辑待办 '+item.text);
+   name.title='编辑待办';
+   name.onclick=()=>editor(t);
+   const src=document.createElement(kind?'button':'small');
+   src.textContent=kind?linkLabel(t):'独立待办';
+   src.title=kind?src.textContent:privateLabel;
+   if(kind)src.onclick=()=>{dlg.close();detail(kind,row,src)};else src.className='private';
+   meta.append(src);
+   if(item.date){
+     const date=document.createElement('small'),late=!item.done&&item.date<day,today=!item.done&&item.date===day;
+     date.className=late?'deadline late':today?'deadline today':'deadline';
+     date.textContent=(late?'逾期 · ':'')+(today?'今天':item.date);meta.append(date);
+   }
+   remove.setAttribute('aria-label','删除待办 '+item.text);
+   remove.onclick=()=>{if(confirm('删除「'+item.text+'」？'+(kind?'原记录中的这条待办也会删除。':'')))save(t,null)};
    list.append(b)
   })
  }
+ function closeLinkResults(){
+   linkOptions.hidden=true;linkEmpty.hidden=true;highlighted=-1;
+   link.setAttribute('aria-expanded','false');
+   link.removeAttribute('aria-activedescendant');
+ }
+ function selectLink(option){
+   selectedLink=option;
+   link.value=option?linkLabel(option):'';
+   link.setCustomValidity('');
+   linkClear.hidden=!option;
+   closeLinkResults();
+ }
+ const searchText=value=>String(value??'').normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+ function showLinkResults(){
+   const words=searchText(link.value.trim()).split(/\s+/).filter(Boolean);
+   matches=Object.keys(labels).flatMap(kind=>source[kind].rows
+     .filter(row=>!row.archived&&row.name)
+     .map(row=>({kind,row,context:[kind==='si'?row.city:row.si||row.customer,row.sales].filter(Boolean).join(' · ')}))
+     .filter(option=>{
+       const search=searchText(linkLabel(option)+' '+option.context);
+       return words.every(word=>search.includes(word));
+     }));
+   linkOptions.replaceChildren();
+   matches.forEach((option,index)=>{
+     const li=document.createElement('li'),badge=document.createElement('span'),name=document.createElement('span');
+     li.id='task-option-'+index;
+     li.setAttribute('role','option');
+     li.setAttribute('aria-selected','false');
+     badge.className='linkKind';badge.textContent=labels[option.kind];
+     name.textContent=option.row.name;
+     if(option.context){
+       const context=document.createElement('small');
+       context.className='linkContext';context.textContent=option.context;name.append(context);
+     }
+     li.append(badge,name);
+     li.onmousedown=event=>event.preventDefault();
+     li.onclick=()=>{selectLink(option);link.focus()};
+     linkOptions.append(li);
+   });
+   highlighted=-1;link.removeAttribute('aria-activedescendant');
+   linkOptions.scrollTop=0;
+   linkOptions.hidden=!matches.length;linkEmpty.hidden=!!matches.length;
+   link.setAttribute('aria-expanded',String(!!matches.length));
+ }
+ link.oninput=()=>{
+   selectedLink=null;
+   linkClear.hidden=!link.value;
+   link.setCustomValidity('');
+   q('#editError').textContent='';
+   showLinkResults();
+ };
+ link.onblur=closeLinkResults;
+ link.onkeydown=event=>{
+   if(event.isComposing||event.keyCode===229)return;
+   if(event.key==='Escape'&&(!linkOptions.hidden||!linkEmpty.hidden)){
+     event.preventDefault();closeLinkResults();return;
+   }
+   if(event.key==='Enter'&&!linkOptions.hidden&&highlighted>=0){
+     event.preventDefault();selectLink(matches[highlighted]);return;
+   }
+   if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;
+   event.preventDefault();
+   if(selectedLink)return;
+   if(linkOptions.hidden)showLinkResults();
+   if(!matches.length)return;
+   linkOptions.children[highlighted]?.setAttribute('aria-selected','false');
+   const next=highlighted+(event.key==='ArrowDown'?1:-1);
+   highlighted=next<0?matches.length-1:next%matches.length;
+   const option=linkOptions.children[highlighted];
+   option.setAttribute('aria-selected','true');
+   link.setAttribute('aria-activedescendant',option.id);
+   option.scrollIntoView({block:'nearest'});
+ };
+ linkClear.onclick=()=>{selectLink(null);q('#editError').textContent='';link.focus()};
  function editor(t){
   if(busy||!source)return;
   q('#taskCaption').textContent=t?'编辑待办':'新增待办';
   title.value=t?.item.text||'';due.value=t?.item.date||'';q('#editError').textContent='';
-  link.replaceChildren(new Option('独立待办（仅自己可见）',''));
-  const options=[];
-  for(const kind of Object.keys(labels)){
-   let group=document.createElement('optgroup');group.label=labels[kind];
-   for(const row of source[kind].rows)if(!row.archived){
-    options.push({kind,row});group.append(new Option(row.name,String(options.length)));
-    if(t?.kind===kind&&t.row.id===row.id)group.lastChild.selected=true;
-   }
-   link.append(group);
-  }
-  link.disabled=!!t;
-  form.onsubmit=e=>{e.preventDefault();let text=title.value.trim();if(!text){title.focus();return}
-    save(t||options[Number(link.value)-1]||{}, {text,date:due.value},true)};
+  selectLink(null);
+  q('#linkPicker').hidden=!!t;
+  q('#savedLink').hidden=!t;
+  q('.savedLink').textContent=t?.kind?linkLabel(t):privateLabel;
+  form.onsubmit=event=>{
+    event.preventDefault();
+    if(busy)return;
+    const text=title.value.trim();
+    if(!text){title.focus();return}
+    if(!t&&!selectedLink&&link.value.trim()){
+      link.focus();showLinkResults();link.setCustomValidity('请从搜索结果中选择关联记录，或清空输入。');link.reportValidity();return;
+    }
+    save(t||selectedLink||{}, {text,date:due.value},true);
+  };
   edit.showModal();title.focus();
  }
  async function save(t,patch,inEditor=false){
