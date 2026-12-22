@@ -80,7 +80,7 @@ const fields = {
   si: [
     ['客户资料', [
       ['name', 'SI 名称', 'required'], ['sales', '销售'],
-      ['type', 'SI 类型'], ['tier', '26年MTR潜力', 'scale'],
+      ['type', 'SI 类型'], ['tier', '2026 年 MTR 潜力', 'scale'],
       ['focus', '是否重点', 'boolean'], ['stage', '合作阶段'], ['city', '城市'],
       ['distributor', '分销商'], ['customerGroup', '看板分组', 'choice', ['中腰客户', '其他客户', '头部客户']],
       ['segment', '客户细分'], ['posClass', 'POS 分类'],
@@ -492,7 +492,7 @@ const boards = {
   si: {
     prefix: '', rows: [], page: 1, searchId: 'search', title: '客户列表', category: 'middle', potentialGroup: 'all',
     sortKey: '', sortDirection: 'ascending', sortFields: new Map(),
-    columns: [['name', 'SI 客户'], ['tier', '26年MTR潜力'], ['stage', '合作阶段'], ['sales', '销售'], ['updates', '最近进展'], ['todos', '待办']],
+    columns: [['name', 'SI 客户'], ['tier', 'MTR 潜力'], ['stage', '合作阶段'], ['sales', '销售 / SE'], ['updates', '最近进展'], ['todos', '待办']],
   },
   project: {
     prefix: 'project-', rows: [], page: 1, searchId: 'project-search', title: '项目列表', archived: false,
@@ -527,10 +527,14 @@ const projectPreview = row => (row.todos || []).filter(item => !item.done).map(i
 
 function customerCells(row) {
   const last = updates(row)[0];
+  const potential = [
+    ['2026 年', row.tier],
+    ['2027 年', row.potential27?.value],
+  ].map(([year, value]) => '<div class="si-potential-value">' + esc(year) + ' ' + (value ? pill(value) : unknown('待补')) + '</div>').join('');
   return [
     openLink('si', row) + note([row.type, row.city].filter(Boolean).join(' · ')) +
       (row.focus ? '<span class="pills minor">' + pill('重点', 'focus') + '</span>' : ''),
-    row.tier ? pill(row.tier) : unknown(), stagePill(row.stage), esc(row.sales) || unknown(),
+    potential, stagePill(row.stage), (esc(row.sales) || unknown()) + note(row.se ? 'SE · ' + row.se : ''),
     '<span class="progress-cell">' + (last ? esc(last.text) : unknown('近期进展待补')) + '</span>' +
       note(last?.date || (last ? '日期待补' : '')),
     projectTodoList(row, 'si'),
@@ -868,7 +872,8 @@ function applyBoardData(data, fromCache=false) {
   }
   state.data = data;
   const clients = data.clients.map(raw => { const row = normalizeSiActions(raw); return { ...row, customerGroup: siGroup(row), searchText: fold([
-    row.name, row.city, row.sales, row.type, row.tier, row.distributor,
+    row.name, ...(row.aliases || []), row.city, row.sales, row.se, row.type, row.tier, row.potential27?.value, row.distributor,
+    row.sourceProfile?.opportunity,
     ...row.products.map(item => item.text), ...(Array.isArray(row.services) ? row.services : []).map(item => item.text),
     ...row.projects.flatMap(project => [project.name, project.sku]),
     ...updates(row).map(item => item.text), ...(row.todos || []).map(item => item.text), row.profileSummary, ...(row.contacts || []), ...(row.meetings || []).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
@@ -1001,6 +1006,10 @@ function recordDetails(kind, row) {
         facts.push(fact(label, projectWinLabel(value)));
       } else if (key === 'loan' || key === 'tier') {
         facts.push(fact(label, value || (key === 'loan' ? '未确认' : '未填写')));
+        if (key === 'tier') {
+          facts.push(fact('2027 年 MTR 潜力', row.potential27?.value || '未填写'));
+          if (row.se) facts.push(fact('负责 SE', row.se));
+        }
       } else if (value) {
         facts.push(fact(label, value));
       }
@@ -1012,6 +1021,16 @@ function recordDetails(kind, row) {
   const recent = si ? section('最近进展',
     listOf(updates(row)) || '<p class="missing">暂无进展记录。</p>',
     editRecordLink(kind, row, '管理记录', 'updates')) : '';
+  const sourceFacts = si && row.sourceProfile ? [
+    ['最新赋能时间', row.sourceProfile.enablement],
+    ['例会机制', row.meeting],
+    ['合作卡点', row.sourceProfile.blocker],
+    ['问题简述', row.sourceProfile.issue],
+    ['需 SE 介入', row.sourceProfile.seSupport],
+    ['业务机会', row.sourceProfile.opportunity],
+  ].filter(([, value]) => value).map(([label, value]) => fact(label, value)).join('') : '';
+  const latest = sourceFacts ? section('客户表最新资料', '<dl class="project-facts">' + sourceFacts + '</dl>' +
+    '<span class="entry-meta">' + sourceLink(row.sourceProfile.source) + '</span>') : '';
   const [profile, ...otherGroups] = fields[kind];
   const leadingGroups = si ? otherGroups.slice(0, 2) : [];
   const remainingGroups = si ? otherGroups.slice(2) : otherGroups;
@@ -1019,7 +1038,7 @@ function recordDetails(kind, row) {
     editRecordLink(kind, row, '编辑' + recordLabel(kind)) +
     (kind === 'project' ? archiveLink(row) : '') +
     action('删除' + recordLabel(kind), 'outline danger-text', 'data-delete-confirm="' + kind + '" data-id="' + esc(row.id) + '"') +
-    '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' + renderFieldGroup(profile) + leadingGroups.map(renderFieldGroup).join('') + recent + relationship + archivedNames + consultationLinks + conversion + kpiRecordSection(kind, row) + remainingGroups.map(renderFieldGroup).join('');
+    '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' + renderFieldGroup(profile) + recent + latest + leadingGroups.map(renderFieldGroup).join('') + relationship + archivedNames + consultationLinks + conversion + kpiRecordSection(kind, row) + remainingGroups.map(renderFieldGroup).join('');
 }
 
 function findRecord(kind, id) {

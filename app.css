@@ -136,6 +136,8 @@ th:last-child, td:last-child { width: 50px; padding-right: 14px; text-align: rig
 .pill.blocked, .pill.risk { color: #90374c; background: #fbe9ef; }
 .pill.complete, .pill.logged, .pill.focus { color: #17604f; background: #e2f3eb; }
 .pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.si-potential-value { white-space: nowrap; }
+.si-potential-value + .si-potential-value { margin-top: 4px; }
 .progress-cell { font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .missing { color: var(--muted); }
 .icon-button { padding: 0; min-width: 31px; min-height: 31px; }
