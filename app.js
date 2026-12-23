@@ -1,5 +1,5 @@
 import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261220-tasks';
-import { setupAccueil } from './home.js?v=activity-scroll';
+import { setupAccueil } from './home.js?v=20261223-board';
 await ready();
 const projectStages = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', '丢单', '搁置', '其他'];
 const projectWinLabel = value => value === '是' ? '已赢单' : '未赢单';
@@ -393,7 +393,8 @@ function createFieldFilter(kind, label, getRows, getFields, onChange) {
       (configuration.rules.length > 1 ? '<label class="filter-mode"><span>条件关系</span><select data-filter-mode aria-label="' + esc(label) + '筛选条件关系">' +
         option('all', '同时满足全部条件', configuration.mode) + option('any', '满足任一条件', configuration.mode) + '</select></label>' : '') +
       (configuration.rules.length ? '<button type="button" class="quiet" data-filter-clear>清空条件</button>' : '') +
-      '<span class="filter-save" data-filter-save>' + (saveAvailable ? '设置保存在此浏览器' : '当前浏览器无法保存筛选设置') + '</span></div>' +
+      '<span class="filter-save" data-filter-save' + (!configuration.rules.length && saveAvailable ? ' hidden' : '') + '>' +
+      (saveAvailable ? '设置保存在此浏览器' : '当前浏览器无法保存筛选设置') + '</span></div>' +
       (configuration.rules.length ? '<div class="field-filter-rules">' + configuration.rules.map((rule, index) => {
         const field = definitions.get(rule.field), operators = field ? filterAllowed(field.type) : [rule.op];
         return '<div class="field-filter-rule" data-filter-index="' + index + '"><select data-filter-part="field" aria-label="' + esc(label + '筛选字段 ' + (index + 1)) + '">' +
@@ -407,6 +408,7 @@ function createFieldFilter(kind, label, getRows, getFields, onChange) {
   function changed(redraw = true) { save(); if (redraw) render(); onChange(); }
   const controller = {
     matches: row => filterMatches(row, configuration, definitions),
+    hasRules: () => configuration.rules.length > 0,
     refresh() { ready = true; render(); },
     clear() { configuration = { mode: 'all', rules: [] }; changed(); },
   };
@@ -491,14 +493,14 @@ function showCachedBoard(){
 const boards = {
   si: {
     prefix: '', rows: [], page: 1, searchId: 'search', title: '客户列表', category: 'middle', potentialGroup: 'all',
-    sortKey: '', sortDirection: 'ascending', sortFields: new Map(),
+    sortKey: 'updates', sortDirection: 'descending', sortFields: new Map(),
     columns: [['name', 'SI 客户'], ['tier', 'MTR 潜力'], ['stage', '合作阶段'], ['sales', '销售 / SE'], ['updates', '最近进展'], ['todos', '待办']],
   },
   project: {
     prefix: 'project-', rows: [], page: 1, searchId: 'project-search', title: '项目列表', archived: false,
-    sortKey: '', sortDirection: 'ascending', sortFields: new Map(),
+    sortKey: 'followupDate', sortDirection: 'descending', sortFields: new Map(),
     columns: [['name', '项目'], ['si', 'SI / 销售'], ['stage', '项目阶段'], ['loan', '借测'],
-      ['won', '是否赢单'], ['units', '项目规模'], ['todos', '待办']],
+      ['won', '是否赢单'], ['units', '项目规模'], ['followupDate', '最近跟进'], ['todos', '待办']],
   },
   consultation: {
     prefix: 'consultation-', rows: [], page: 1, searchId: 'consultation-search', title: '方案咨询',
@@ -522,8 +524,16 @@ const archiveLink = row => action(row.archived ? '取消归档' : '归档', 'qui
   'data-archive-project="' + esc(row.id) + '" data-inline-project="' + esc(row.id) + '" aria-label="' + esc((row.archived ? '取消归档 ' : '归档 ') + row.name) + '"');
 const closed = projectIsClosed;
 const conflict = project => Boolean(project.sameName || project.sheetStage || /冲突|重复|待核/.test(project.check));
-const updates = row => (row.updates || []).filter(item => item.text).sort((a, b) => b.date.localeCompare(a.date));
-const projectPreview = row => (row.todos || []).filter(item => !item.done).map(item => item.text).join('；') || row.followups?.at(-1)?.text || '';
+const newestFirst = (a, b) => (b.date || '').localeCompare(a.date || '');
+const updates = row => (row.updates || []).filter(item => item.text).sort(newestFirst);
+const latestFollowup = row => (row.followups || []).filter(item => item.text).sort(newestFirst)[0];
+const projectPreview = row => (row.todos || []).filter(item => !item.done).map(item => item.text).join('；') || latestFollowup(row)?.text || '';
+
+function progressCell(item, fallback) {
+  return item
+    ? note(item.date || '日期待补') + '<span class="progress-cell">' + esc(item.text) + '</span>'
+    : unknown(fallback);
+}
 
 function customerCells(row) {
   const last = updates(row)[0];
@@ -535,8 +545,7 @@ function customerCells(row) {
     openLink('si', row) + note([row.type, row.city].filter(Boolean).join(' · ')) +
       (row.focus ? '<span class="pills minor">' + pill('重点', 'focus') + '</span>' : ''),
     potential, stagePill(row.stage), (esc(row.sales) || unknown()) + note(row.se ? 'SE · ' + row.se : ''),
-    '<span class="progress-cell">' + (last ? esc(last.text) : unknown('近期进展待补')) + '</span>' +
-      note(last?.date || (last ? '日期待补' : '')),
+    progressCell(last, '暂无进展'),
     projectTodoList(row, 'si'),
     editLink('si', row),
   ];
@@ -547,10 +556,11 @@ function projectCells(row) {
   return [
     openLink('project', row) + note(row.sku) + note(row.reportDate ? '报备 ' + row.reportDate : '') +
       (row.projectUrl ? '<span class="minor">' + sourceLink({ label: '项目链接', url: row.projectUrl }) + '</span>' : ''),
-    (esc(row.si) || unknown()) + note(row.sales), projectStageSelect(row) + note(row.technical),
+    (esc(row.si) || unknown()) + note(row.sales), projectStageSelect(row),
     (row.loan ? pill(row.loan, row.loan === '是' ? 'focus' : '') : unknown('未确认')) + note(loanDetails),
     pill(projectWinLabel(row.won), row.won === '是' ? 'focus' : '') + note(row.won === '是' ? row.winDate || '赢单时间待补' : ''),
-    '<span class="mobile-scale-label" aria-hidden="true">项目规模</span>' + (esc(row.units) || unknown()),
+    esc(row.units) || unknown(),
+    progressCell(latestFollowup(row), '暂无跟进'),
     projectTodoList(row) + (row.priority ? '<span class="pills minor">' + pill('重点', 'focus') + '</span>' : ''),
     '<div class="project-row-actions">' + editLink('project', row) + archiveLink(row) + '</div>',
   ];
@@ -678,12 +688,12 @@ function sortOptions(kind) {
     group,
     definitions.filter(([key]) => key !== 'siId' && key !== 'extra').map(([key, label, type, choices]) => {
       if (type === 'scale') return { key, label, value: row => scaleOrder(row[key]) };
-      if (key === 'updates') return { key, label: '最近进展日期', value: row => updates(row)[0]?.date };
+      if (key === 'updates') return { key, label: '最近进展日期', value: row => updates(row)[0]?.date, direction: 'descending' };
       if (['lines', 'entries', 'todos', 'links', 'meetings'].includes(type)) {
         return { key, label: label + '（条数）', value: row => row[key]?.length ?? 0 };
       }
       return {
-        key, label,
+        key, label, direction: type === 'date' ? 'descending' : 'ascending',
         value: choices ? row => {
           const order = choices.indexOf(row[key]);
           return order < 0 ? undefined : order;
@@ -691,10 +701,13 @@ function sortOptions(kind) {
       };
     }),
   ]);
-  const derived = kind === 'si'
-    ? { key: 'projectCount', label: '关联项目数', value: row => row.projects.length }
-    : { key: 'projectPreview', label: '待办 / 最近跟进（文本）', value: projectPreview };
-  groups.push(['列表', [derived]]);
+  const derived = kind === 'si' ? [
+    { key: 'projectCount', label: '关联项目数', value: row => row.projects.length },
+  ] : [
+    { key: 'followupDate', label: '最近跟进日期', value: row => latestFollowup(row)?.date, direction: 'descending' },
+    { key: 'projectPreview', label: '待办 / 最近跟进（文本）', value: projectPreview },
+  ];
+  groups.push(['列表', derived]);
   if (kind === 'consultation') groups.push(['转化信息', [{ key: 'projectId', label: '转化项目', value: row => findRecord('project', row.projectId)?.name || '' }]]);
   const labels = new Set(boards[kind].rows.flatMap(row => (row.extra || []).map(item => item.label)).filter(Boolean));
   if (labels.size) groups.push(['自定义字段', [...labels].sort(sortCollator.compare).map(label => ({
@@ -732,7 +745,7 @@ function sortRows(rows, field, direction) {
 function setSort(kind, key, direction) {
   const info = boards[kind];
   info.sortKey = info.sortFields.has(key) ? key : '';
-  info.sortDirection = direction;
+  info.sortDirection = direction || info.sortFields.get(info.sortKey)?.direction || 'ascending';
   info.page = 1;
   renderBoard(kind);
 }
@@ -740,12 +753,38 @@ function setSort(kind, key, direction) {
 function sortHeader(kind, [key, label]) {
   const info = boards[kind];
   const active = key === info.sortKey;
-  const target = active && info.sortDirection === 'ascending' ? '降序' : '升序';
+  const field = info.sortFields.get(key);
+  const nextDirection = active ? (info.sortDirection === 'ascending' ? 'descending' : 'ascending') : field.direction;
+  const target = nextDirection === 'descending' ? '降序' : '升序';
   const marker = active ? (info.sortDirection === 'ascending' ? '↑' : '↓') : '↕';
-  const tooltip = '按' + info.sortFields.get(key).label + target;
-  return '<th scope="col"' + (active ? ' aria-sort="' + info.sortDirection + '"' : '') + '>' +
+  const tooltip = '按' + field.label + target;
+  return '<th scope="col" data-column="' + key + '"' + (active ? ' aria-sort="' + info.sortDirection + '"' : '') + '>' +
     action(esc(label) + '<span aria-hidden="true">' + marker + '</span>', 'sort-heading',
       'data-sort-column="' + key + '" title="' + esc(tooltip) + '" aria-label="' + esc(tooltip) + '"') + '</th>';
+}
+
+function setupColumnPicker(kind, info) {
+  const picker = element(info.prefix + 'columns');
+  const options = info.columns.slice(1);
+  const defaultHidden = kind === 'project' ? ['loan'] : [];
+  const storageKey = 'france-si-hidden-columns:' + kind;
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
+  info.hiddenColumns = new Set(Array.isArray(saved) ? saved : defaultHidden);
+  picker.querySelector('.column-options').innerHTML = options.map(([key, label]) =>
+    '<label><input type="checkbox" value="' + key + '"' + (info.hiddenColumns.has(key) ? '' : ' checked') +
+    '> ' + esc(label) + '</label>').join('');
+  const checks = [...picker.querySelectorAll('input')];
+  function apply() {
+    info.hiddenColumns = new Set(checks.filter(input => !input.checked).map(input => input.value));
+    try { localStorage.setItem(storageKey, JSON.stringify([...info.hiddenColumns])); } catch {}
+    renderBoard(kind);
+  }
+  picker.addEventListener('change', apply);
+  picker.querySelector('[data-default-columns]').addEventListener('click', () => {
+    for (const input of checks) input.checked = !defaultHidden.includes(input.value);
+    apply();
+  });
 }
 
 function siGroup(row) {
@@ -764,10 +803,12 @@ function renderBoard(kind) {
   const project = kind === 'project';
   const byId = id => element(info.prefix + id);
   const query = fold(element(info.searchId).value.trim()).split(/\s+/).filter(Boolean);
+  const fieldFilter = fieldFilters.get(kind);
+  element(kind === 'si' ? 'clear' : info.prefix + 'reset').hidden = !query.length && !fieldFilter?.hasRules();
   const matching = info.rows.filter(row => (!project || Boolean(row.archived) === info.archived) &&
     (kind !== 'si' || info.category === 'all' || ({ middle: '中腰客户', other: '其他客户', head: '头部客户' })[info.category] === siGroup(row)) &&
     (kind !== 'si' || info.category !== 'middle' || info.potentialGroup === 'all' || potentialGroup(row) === info.potentialGroup) &&
-    (fieldFilters.get(kind)?.matches(row) ?? true) &&
+    (fieldFilter?.matches(row) ?? true) &&
     query.every(term => row.searchText.includes(term)));
   byId('sort-field').value = info.sortKey;
   const direction = byId('sort-direction');
@@ -781,19 +822,27 @@ function renderBoard(kind) {
   const unit = kind === 'si' ? ' 家' : ' 条';
   byId('list-title').textContent = project && info.archived ? '归档项目' : info.title;
   if (project) {
-    const count = info.rows.filter(row => row.archived).length;
-    const toggle = element('project-archive-toggle');
-    toggle.disabled = false;
-    toggle.textContent = '归档项目（' + count + '）';
-    toggle.setAttribute('aria-pressed', String(info.archived));
-    element('project-archive-description').textContent = info.archived ? '正在查看归档项目，再次点击返回未归档项目' : '默认显示未归档项目';
+    const archivedCount = info.rows.filter(row => row.archived).length;
+    document.querySelectorAll('[data-project-view]').forEach(button => {
+      const archived = button.dataset.projectView === 'archived';
+      button.disabled = false;
+      button.textContent = (archived ? '归档项目' : '未归档项目') + '（' + (archived ? archivedCount : info.rows.length - archivedCount) + '）';
+      button.setAttribute('aria-pressed', String(archived === info.archived));
+    });
   }
   element(kind === 'si' ? 'count-results' : info.prefix + 'result-count').textContent = matching.length + unit;
-  const columns = info.columns.map(column => sortHeader(kind, column)).join('');
+  const visibleColumns = info.columns.map((column, index) => ({ column, index }))
+    .filter(({ column: [key], index }) => index === 0 || !info.hiddenColumns.has(key));
+  const columns = visibleColumns.map(({ column }) => sortHeader(kind, column)).join('');
   const cells = kind === 'consultation' ? consultationCells : project ? projectCells : customerCells;
   byId('list').innerHTML = shown.length
-    ? '<table><thead><tr>' + columns + '<th scope="col">操作</th></tr></thead><tbody>' +
-      shown.map(row => '<tr>' + cells(row).map(val => '<td>' + val + '</td>').join('') + '</tr>').join('') + '</tbody></table>'
+    ? '<table class="board-table"><thead><tr>' + columns + '<th scope="col">操作</th></tr></thead><tbody>' +
+      shown.map(row => {
+        const rowCells = cells(row);
+        return '<tr>' + visibleColumns.map(({ column: [key, label], index }) =>
+          '<td data-column="' + key + '" data-label="' + esc(label) + '">' + rowCells[index] + '</td>').join('') +
+          '<td data-column="actions">' + rowCells.at(-1) + '</td></tr>';
+      }).join('') + '</tbody></table>'
     : kind === 'consultation' && !info.rows.length
       ? '<div class="empty"><p>还没有方案咨询。记录客户需求或已提供的方案，安排后续跟进。</p>' + action('记录第一条方案咨询', 'outline', 'data-add="consultation"') + '</div>'
       : '<div class="empty"><p>没有符合当前筛选的记录。</p>' + action('清除筛选', 'outline', 'data-reset="' + kind + '"') + '</div>';
@@ -946,8 +995,14 @@ function sourceLink(source) {
   return esc(label);
 }
 
-function listOf(items) {
+function listOf(items, timeline = false) {
   if (!items?.length) return '';
+  if (timeline) return '<ul class="timeline-list">' + [...items].sort(newestFirst).map(item => {
+    const date = item.date ? '<time datetime="' + esc(item.date) + '">' + esc(item.date) + '</time>' : '<span>日期待补</span>';
+    const context = [esc(item.kind), sourceLink(item.source)].filter(Boolean).join(' · ');
+    return '<li><div class="timeline-meta">' + date + (context ? '<span>' + context + '</span>' : '') +
+      '</div><div class="multiline">' + esc(item.text) + '</div></li>';
+  }).join('') + '</ul>';
   return '<ul>' + items.map(item => {
     const parts = [esc(item.date), esc(item.kind), sourceLink(item.source)].filter(Boolean);
     return '<li><span class="multiline">' + esc(item.text) + '</span>' +
@@ -959,6 +1014,8 @@ const section = (title, contents, controls = '') => '<section class="drawer-sect
 const editRecordLink = (kind, row, title = '编辑', group = '') =>
   action(title, 'outline', 'data-edit="' + kind + '" data-id="' + esc(row.id) + '" data-group="' + group + '" aria-label="' +
     esc(title + (group ? ' ' + (allFields(kind).find(([key]) => key === group)?.[1] || group) : '')) + '"');
+const addFollowupLink = (kind, row, group) => action('＋ 记跟进', 'outline',
+  'data-edit="' + kind + '" data-id="' + esc(row.id) + '" data-group="' + group + '" data-new-followup');
 const fact = (label, value) => '<dt>' + esc(label) + '</dt><dd class="multiline">' + esc(value) + '</dd>';
 const recordLabel = kind => ({ si: 'SI', project: '项目', consultation: '方案咨询' })[kind];
 
@@ -984,43 +1041,42 @@ function recordDetails(kind, row) {
     const lists = [];
     for (const [key, label, type] of group) {
       const value = row[key];
-      if (['name', 'siId', 'updates'].includes(key)) continue;
+      if (['name', 'siId', 'updates', 'followups', 'todos'].includes(key)) continue;
       const edit = editRecordLink(kind, row, value?.length ? '编辑' : '添加', key);
-      if (type === 'todos') {
-        lists.push(section(label, projectTodoList(row, kind), editRecordLink(kind, row, '管理待办', key)));
-      } else if (type === 'url') {
+      if (type === 'url') {
         if (value) lists.push(section(label, sourceLink({ label: '打开' + label, url: value })));
       } else if (type === 'meetings') {
-        if (value?.length || si) lists.push(section(label, value?.length ? listOf(value.map(item => ({
+        if (value?.length) lists.push(section(label, listOf(value.map(item => ({
           date: item.date, text: item.text, source: item.url ? { label: 'Notion', url: item.url } : null,
-        }))) : '<p class="missing">暂无会议记录。</p>', edit));
+        })), true), edit));
       } else if (type === 'entries' || type === 'lines') {
-        if (value?.length || si || kind === 'consultation') lists.push(section(label, value?.length ? listOf(type === 'lines' ? value.map(text => ({ text })) : value) : '<p class="missing">暂无记录。</p>', edit));
+        if (value?.length) lists.push(section(label, listOf(type === 'lines' ? value.map(text => ({ text })) : value, type === 'entries'), edit));
       } else if (type === 'links') {
-        if (value?.length || si) lists.push(section(label, value?.length ? '<div class="source-list">' + value.map(sourceLink).join('') + '</div>' : '<p class="missing">暂无链接。</p>', edit));
+        if (value?.length) lists.push(section(label, '<div class="source-list">' + value.map(sourceLink).join('') + '</div>', edit));
       } else if (type === 'extra') {
-        if (value?.length || si) lists.push(section(label, value?.length ? '<dl class="project-facts">' + value.map(item => fact(item.label, item.value)).join('') + '</dl>' : '<p class="missing">暂无自定义字段。</p>', edit));
+        if (value?.length) lists.push(section(label, '<dl class="project-facts">' + value.map(item => fact(item.label, item.value)).join('') + '</dl>', edit));
       } else if (type === 'boolean') {
         facts.push(fact(label, value ? '是' : '否'));
       } else if (key === 'won') {
         facts.push(fact(label, projectWinLabel(value)));
-      } else if (key === 'loan' || key === 'tier') {
-        facts.push(fact(label, value || (key === 'loan' ? '未确认' : '未填写')));
-        if (key === 'tier') {
-          facts.push(fact('2027 年 MTR 潜力', row.potential27?.value || '未填写'));
-          if (row.se) facts.push(fact('负责 SE', row.se));
-        }
+      } else if (key === 'tier') {
+        facts.push(fact(label, value || '未填写'), fact('2027 年 MTR 潜力', row.potential27?.value || '未填写'));
+        if (row.se) facts.push(fact('负责 SE', row.se));
       } else if (value) {
         facts.push(fact(label, value));
       }
     }
-    return (facts.length || (si && title === '客户档案') ? section(title,
-      facts.length ? '<dl class="project-facts">' + facts.join('') + '</dl>' : '<p class="missing">暂无客户档案。</p>',
+    return (facts.length ? section(title,
+      '<dl class="project-facts">' + facts.join('') + '</dl>',
       editRecordLink(kind, row, '编辑', group[0][0])) : '') + lists.join('');
   };
-  const recent = si ? section('最近进展',
-    listOf(updates(row)) || '<p class="missing">暂无进展记录。</p>',
-    editRecordLink(kind, row, '管理记录', 'updates')) : '';
+  const followupKey = si ? 'updates' : 'followups';
+  const history = si ? updates(row) : row.followups;
+  const recent = section(si ? '最近进展' : '跟进记录',
+    listOf(history, true) || '<p class="missing">暂无跟进记录。</p>',
+    '<div class="actions">' + (history?.length ? editRecordLink(kind, row, '管理记录', followupKey) : '') +
+    addFollowupLink(kind, row, followupKey) + '</div>');
+  const tasks = section('待办', projectTodoList(row, kind), editRecordLink(kind, row, '管理待办', 'todos'));
   const sourceFacts = si && row.sourceProfile ? [
     ['最新赋能时间', row.sourceProfile.enablement],
     ['例会机制', row.meeting],
@@ -1031,14 +1087,19 @@ function recordDetails(kind, row) {
   ].filter(([, value]) => value).map(([label, value]) => fact(label, value)).join('') : '';
   const latest = sourceFacts ? section('客户表最新资料', '<dl class="project-facts">' + sourceFacts + '</dl>' +
     '<span class="entry-meta">' + sourceLink(row.sourceProfile.source) + '</span>') : '';
-  const [profile, ...otherGroups] = fields[kind];
-  const leadingGroups = si ? otherGroups.slice(0, 2) : [];
-  const remainingGroups = si ? otherGroups.slice(2) : otherGroups;
+  const secondaryKeys = new Set(['segment', 'posClass', 'contacts', 'profileSummary', 'meetings', 'products',
+    'extra', 'technical', 'loan', 'loanDate', 'loanReturn', 'loanProduct']);
+  const [profile, ...otherGroups] = fields[kind].map(([title, group]) =>
+    [title, group.filter(([key]) => !secondaryKeys.has(key))]);
+  const supplemental = fields[kind].map(([title, group]) =>
+    renderFieldGroup([title, group.filter(([key]) => secondaryKeys.has(key))])).join('') + latest + archivedNames;
   return '<div class="drawer-heading"><h2 id="drawer-title">' + esc(row.name) + '</h2><div class="actions detail-actions">' +
-    editRecordLink(kind, row, '编辑' + recordLabel(kind)) +
     (kind === 'project' ? archiveLink(row) : '') +
     action('删除' + recordLabel(kind), 'outline danger-text', 'data-delete-confirm="' + kind + '" data-id="' + esc(row.id) + '"') +
-    '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' + renderFieldGroup(profile) + recent + latest + leadingGroups.map(renderFieldGroup).join('') + relationship + archivedNames + consultationLinks + conversion + kpiRecordSection(kind, row) + remainingGroups.map(renderFieldGroup).join('');
+    '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' +
+    renderFieldGroup(profile) + recent + tasks + relationship + consultationLinks + conversion +
+    otherGroups.map(renderFieldGroup).join('') + kpiRecordSection(kind, row) +
+    (supplemental ? '<details class="drawer-more"><summary>更多资料</summary>' + supplemental + '</details>' : '');
 }
 
 function findRecord(kind, id) {
@@ -1108,11 +1169,12 @@ function initApp() {
   for (const [kind, info] of Object.entries(boards)) {
     const project = kind === 'project';
     createFieldFilter(kind, recordLabel(kind), () => info.rows, () => boardFilterFields(kind, info.rows), () => refreshFilters(kind));
+    setupColumnPicker(kind, info);
     element(info.searchId).addEventListener('input', () => refreshFilters(kind));
     element(kind === 'si' ? 'clear' : info.prefix + 'reset').addEventListener('click', () => refreshFilters(kind, true));
     const sortField = element(info.prefix + 'sort-field');
     const otherDirection = () => info.sortDirection === 'ascending' ? 'descending' : 'ascending';
-    sortField.addEventListener('change', () => setSort(kind, sortField.value, 'ascending'));
+    sortField.addEventListener('change', () => setSort(kind, sortField.value));
     element(info.prefix + 'sort-direction').addEventListener('click', () => setSort(kind, info.sortKey, otherDirection()));
     const list = element(info.prefix + 'list');
     if (kind === 'si') list.addEventListener('change', event => {
@@ -1131,7 +1193,7 @@ function initApp() {
       const header = event.target.closest('[data-sort-column]');
       if (!header) return;
       const key = header.dataset.sortColumn;
-      setSort(kind, key, key === info.sortKey ? otherDirection() : 'ascending');
+      setSort(kind, key, key === info.sortKey ? otherDirection() : undefined);
       list.querySelector('[data-sort-column="' + key + '"]')?.focus({ preventScroll: true });
     });
     element(info.prefix + 'previous').addEventListener('click', () => { info.page--; renderBoard(kind); });
@@ -1142,10 +1204,10 @@ function initApp() {
   element('tab-projects').addEventListener('click', event => { event.preventDefault(); showWorkspace('project', true); });
   element('tab-kpi').addEventListener('click', event => { event.preventDefault(); showWorkspace('kpi', true); });
   element('tab-consultations').addEventListener('click', event => { event.preventDefault(); showWorkspace('consultation', true); });
-  element('project-archive-toggle').addEventListener('click', () => {
-    boards.project.archived = !boards.project.archived;
+  document.querySelectorAll('[data-project-view]').forEach(button => button.addEventListener('click', () => {
+    boards.project.archived = button.dataset.projectView === 'archived';
     refreshFilters('project');
-  });
+  }));
   element('tab-home').addEventListener('click', event => {event.preventDefault(); showWorkspace('home',true);});
   const fromHash = () => showWorkspace(({ '#home-board':'home', '#si-board':'si', '#upsell-board': 'upsell', '#project-board': 'project', '#consultation-board': 'consultation', '#kpi-board': 'kpi' })[location.hash] || (location.hash ? 'si':'home'));
   window.addEventListener('popstate', fromHash);
@@ -1175,7 +1237,7 @@ function initApp() {
     if (!button) return;
     const { open, edit, add, reset, id, group, si, deleteConfirm, retry, archiveProject, convertConsultation } = button.dataset;
     if (open) openDetails(open, findRecord(open, id), button);
-    if (edit) openEditor(edit, findRecord(edit, id), { group, trigger: button });
+    if (edit) openEditor(edit, findRecord(edit, id), { group, trigger: button, newFollowup: button.hasAttribute('data-new-followup') });
     if (add) openEditor(add, null, { si, trigger: button });
     if (deleteConfirm) askDelete(deleteConfirm, findRecord(deleteConfirm, id));
     if (archiveProject) setProjectArchived(findRecord('project', archiveProject), button);
@@ -1860,7 +1922,20 @@ function upTaskList(key,owner='',scope=up.kind){
  const tasks=upTasks(key,scope);return '<div class="up-tasks"><div class="up-task-title"><strong>待办</strong>'+upButton('＋ 添加待办','data-up-task-add="'+esc(key)+'" data-up-owner="'+esc(owner)+'"','quiet')+'</div>'+(tasks.length?tasks.map(t=>'<div class="up-task-row"><input type="checkbox" data-up-done="'+esc(t.id)+'" aria-label="完成待办 '+esc(t.content)+'"'+(t.stage==='完成'?' checked':'')+'><div class="'+(t.stage==='完成'?'up-done':'')+'">'+upButton(esc(t.content),'data-up-edit="'+esc(t.id)+'"','name-link')+'<span class="minor '+(t.due<upToday()&&t.stage!=='完成'?'up-overdue':'')+'">'+esc(t.due)+' · '+esc(t.owner)+'</span></div></div>').join(''):'<p class="minor">暂无待办</p>')+'</div>';
 }
 function upStageSelect(r){if(r.deleted)return '<span class="minor">已删除</span>'; const options=[...new Set([r.stage,...upStages[r.kind]])].filter(Boolean);return '<select class="up-inline-stage" data-up-stage="'+esc(r.id)+'" aria-label="'+esc(r.customer+' '+(r.product||r.projectName||'')+' 状态')+'">'+options.map(s=>'<option'+(s===r.stage?' selected':'')+'>'+esc(s)+'</option>').join('')+'</select>';}
-function upHistory(r){const history=r.history||[];return '<details class="up-followups"><summary>跟进记录（'+history.length+'）</summary>'+(history.length?[...history].map((h,i)=>({h,i})).reverse().map(({h,i})=>'<p><time>'+esc(h.date)+'</time><span>'+esc(h.text)+'</span>'+(canDeleteRecords?'<span class="up-history-actions">'+upButton('编辑','data-up-history-edit="'+esc(r.id)+'" data-up-history-index="'+i+'"','quiet')+upButton('删除','data-up-history-delete="'+esc(r.id)+'" data-up-history-index="'+i+'"','quiet up-remove')+'</span>':'')+'</p>').join(''):'<p class="minor">暂无跟进记录</p>')+'</details>'+(r.deleted?'':upButton('＋ 跟进记录','data-up-follow="'+esc(r.id)+'"','quiet'));}
+function upHistory(row) {
+  const history = (row.history || []).map((entry, index) => ({ entry, index }));
+  history.sort((a, b) => newestFirst(a.entry, b.entry) || b.index - a.index);
+  const entries = history.map(({ entry, index }) => {
+    const target = '="' + esc(row.id) + '" data-up-history-index="' + index + '"';
+    const controls = canDeleteRecords ? '<span class="up-history-actions">' +
+      upButton('编辑', 'data-up-history-edit' + target, 'quiet') +
+      upButton('删除', 'data-up-history-delete' + target, 'quiet up-remove') + '</span>' : '';
+    return '<p><time>' + esc(entry.date || '日期待补') + '</time><span>' + esc(entry.text) + '</span>' + controls + '</p>';
+  }).join('');
+  return '<details class="up-followups"><summary>跟进记录（' + history.length + '）</summary>' +
+    (entries || '<p class="minor">暂无跟进记录</p>') + '</details>' +
+    (row.deleted ? '' : upButton('＋ 跟进记录', 'data-up-follow="' + esc(row.id) + '"', 'quiet'));
+}
 function upRemoveButton(r){if(!r.deleted&&!canDeleteRecords)return '';return upButton(r.deleted?'恢复':r.kind==='vc'?'删除产品':'删除项目','data-up-remove="'+esc(r.id)+'"','quiet up-remove');}
 function upProjectButtons(r){return r.deleted?(r.projectDeleted?upButton('恢复项目','data-up-project="'+esc(r.id)+'" data-up-action="restore"','quiet'):''):upButton(r.archived?'取消项目归档':'归档项目','data-up-project="'+esc(r.id)+'" data-up-action="'+(r.archived?'unarchive':'archive')+'"','quiet')+(canDeleteRecords?upButton('删除项目','data-up-project="'+esc(r.id)+'" data-up-action="delete"','quiet up-remove'):'');}
 async function upProjectAction(row,action,button){
@@ -1933,8 +2008,8 @@ function input(key, value, type = 'text', attributes = '') {
   return '<input type="' + type + '" name="' + key + '" value="' + esc(value) + '"' + maxlength + ' ' + attributes + '>';
 }
 
-function textarea(key, value, rows = 3) {
-  return '<textarea name="' + key + '" rows="' + rows + '" maxlength="8000">' + esc(value) + '</textarea>';
+function textarea(key, value, rows = 3, required = false) {
+  return '<textarea name="' + key + '" rows="' + rows + '" maxlength="8000"' + (required ? ' required' : '') + '>' + esc(value) + '</textarea>';
 }
 
 function selectField(key, value, choices, empty) {
@@ -1946,14 +2021,14 @@ function selectField(key, value, choices, empty) {
   ).join('') + '</select>';
 }
 
-function entryRow(type, value = {}) {
+function entryRow(type, value = {}, index, newFollowup = false) {
   let content = '';
   if (type === 'meetings') {
     content = labelled('会议时间', input('date', value.date, 'date')) +
       labelled('Notion 链接', input('url', value.url, 'url')) +
       labelled('简要说明', textarea('text', value.text, 2), true);
   } else if (type === 'entries') {
-    content = labelled('内容', textarea('text', value.text, 2), true) +
+    content = labelled('内容', textarea('text', value.text, 2, newFollowup), true) +
       labelled('日期', input('date', value.date, 'date')) +
       labelled('记录类型', input('kind', value.kind)) +
       labelled('来源名称', input('source-label', value.source?.label)) +
@@ -1970,16 +2045,19 @@ function entryRow(type, value = {}) {
       labelled('字段内容', input('value', value.value));
   }
   const label = type === 'meetings' ? '会议' : type === 'entries' ? '记录' : type === 'todos' ? '待办' : type === 'links' ? '来源' : '字段';
-  return '<div class="repeat-row"><div class="edit-grid">' + content + '</div>' +
+  return '<div class="repeat-row"' + (index === undefined ? '' : ' data-entry-index="' + index + '"') + '><div class="edit-grid">' + content + '</div>' +
     action('移除' + label, 'quiet danger-text', 'data-remove-entry') + '</div>';
 }
 
 function repeatField(key, label, type, items = []) {
   const singular = type === 'meetings' ? '会议' : type === 'entries' ? '记录' : type === 'todos' ? '待办' : type === 'links' ? '来源' : '字段';
   const expanded = editing.group === key || ['followups', 'todos'].includes(key) || (key === 'updates' && editing.kind === 'si' && !editing.row);
+  const entries = items.map((item, index) => ({ item, index }));
+  if (type === 'entries' || type === 'meetings') entries.sort((a, b) => newestFirst(a.item, b.item));
+  const draft = editing.newFollowup && editing.group === key ? entryRow(type, { date: kpiToday() }, items.length, true) : '';
   return '<details class="repeat-field wide" data-repeat="' + key + '" data-type="' + type + '"' +
-    (expanded ? ' open' : '') + '><summary>' + esc(label) + ' <span class="repeat-count">' + items.length + '</span></summary>' +
-    '<div class="repeat-rows">' + items.map(item => entryRow(type, item)).join('') + '</div>' +
+    (expanded ? ' open' : '') + '><summary>' + esc(label) + ' <span class="repeat-count">' + (items.length + Number(Boolean(draft))) + '</span></summary>' +
+    '<div class="repeat-rows">' + draft + entries.map(({ item, index }) => entryRow(type, item, index)).join('') + '</div>' +
     action('＋ 添加' + singular, 'outline', 'data-add-entry') + '</details>';
 }
 
@@ -2008,7 +2086,7 @@ function updateConditions(syncSales = false) {
   const won = form.elements.namedItem('won').value === '是';
   const winDate = form.elements.namedItem('winDate');
   winDate.disabled = !won;
-  winDate.required = won;
+  winDate.required = won && (editing.row?.won !== '是' || Boolean(editing.row.winDate));
   winDate.closest('label').hidden = !won;
   }
   const related = findRecord('si', form.elements.namedItem('siId').value);
@@ -2020,9 +2098,10 @@ function updateConditions(syncSales = false) {
 }
 
 function openEditor(kind, row, options = {}) {
-  editing = { kind, row, conversion: options.conversion, group: options.group, trigger: options.trigger, dirty: false, busy: false,
+  editing = { kind, row, conversion: options.conversion, group: options.group, newFollowup: options.newFollowup, trigger: options.trigger, dirty: false, busy: false,
     detailScrollTop: details.open && state.active?.kind === kind && state.active?.id === row?.id ? details.scrollTop : undefined };
-  element('editor-title').textContent = options.conversion ? '转为项目 · ' + options.conversion.name : (row ? '编辑 ' + row.name : '添加' + recordLabel(kind));
+  element('editor-title').textContent = options.conversion ? '转为项目 · ' + options.conversion.name :
+    (row ? (options.newFollowup ? '记录跟进 · ' : '编辑 ') + row.name : '添加' + recordLabel(kind));
   element('editor-save').textContent = options.conversion ? '创建并关联项目' : '保存';
   const data = row ? (kind === 'si' ? { ...row, customerGroup: siGroup(row) } : row) : options.data || {
     ...(options.si ? { siId: options.si } : {}),
@@ -2031,8 +2110,9 @@ function openEditor(kind, row, options = {}) {
   };
   element('editor-fields').innerHTML = fields[kind].map(([title, group]) => {
     const alwaysOpen = ['借测', '赢单', '需求与方案', '进展与安排'].includes(title) || group.some(([key, , type]) => type === 'required' || key === options.group);
+    const visible = group.filter(([key]) => kind !== 'si' || key !== 'extra' || data.extra?.length);
     return '<details class="editor-group"' + (alwaysOpen ? ' open' : '') + '><summary>' + esc(title) +
-      '</summary><div class="edit-grid">' + group.map(field => buildField(field, data[field[0]])).join('') + '</div></details>';
+      '</summary><div class="edit-grid">' + visible.map(field => buildField(field, data[field[0]])).join('') + '</div></details>';
   }).join('');
   if (['project', 'consultation'].includes(kind)) {
     const relation = form.elements.namedItem('siId');
@@ -2067,7 +2147,9 @@ function openConsultationConversion(row, trigger) {
 
 function readRecord(kind) {
   const value = key => form.elements.namedItem(key).value;
-  const list = key => [...form.querySelectorAll('[data-repeat="' + key + '"] .repeat-row')];
+  const originalIndex = field => Number(field.dataset.entryIndex ?? Number.MAX_SAFE_INTEGER);
+  const list = key => [...form.querySelectorAll('[data-repeat="' + key + '"] .repeat-row')]
+    .sort((a, b) => originalIndex(a) - originalIndex(b));
   const readEntry = (field, type) => {
     const read = name => field.querySelector('[name="' + name + '"]').value;
     if (type === 'extra') return { label: read('label'), value: read('value') };

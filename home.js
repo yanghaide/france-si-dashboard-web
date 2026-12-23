@@ -1,6 +1,7 @@
 import {personalTasks} from './auth.js?v=20261220-tasks';
 export function setupAccueil(host, visit, detail, writeTodos){
  const root=host.attachShadow({mode:'open'});
+ const activityKinds = { all: '全部', si: 'SI', project: '项目', consultation: '咨询' };
  root.innerHTML=`<style>
  :host{display:block;color:#193552;font:16px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
  :host([hidden]){display:none}
@@ -31,6 +32,7 @@ export function setupAccueil(host, visit, detail, writeTodos){
  .panels header{flex-wrap:wrap;margin-bottom:14px;min-height:40px}
  .taskTabs,.meta,.taskActions{display:flex;align-items:center;gap:6px}
  .taskTabs{width:fit-content;padding:4px;background:#eff4fa;border-radius:12px;margin-bottom:12px}
+ .taskTabs.activity-tabs { flex-wrap: wrap; }
  .taskTabs button,.taskActions button{font-size:14px;padding:8px 11px;color:#375679;min-height:40px}
  .taskTabs button{min-height:34px;border-radius:8px}
  .taskTabs [aria-pressed=true]{background:white;color:#194e9b;font-weight:650;box-shadow:0 1px 4px #1736541a}
@@ -87,7 +89,7 @@ export function setupAccueil(host, visit, detail, writeTodos){
 <path fill="#fff" d="M646 185V119L615 185ZM651 135V185H671Z"/><path fill="#203e60" d="M610 189H678L667 197H625Z"/><path stroke="#305679" stroke-width="2" fill="none" d="M545 53q9 0 13 6 5-8 14-8m32 29q6 0 9 4 4-5 10-6"/>
 <path fill="url(#fade)" d="M0 0H1000V250H0Z"/></svg><small id="today"></small><h1>法国 SI 工作台</h1><div class="row"><div class="city"><small>北京</small><time></time></div><div class="city"><small>巴黎</small><time></time></div></div></aside>
  <div class="grid"></div>
- <div class="panels"><article><header><h2>待办</h2><div class="taskActions"><button>查看全部</button><button id="taskAdd">＋ 新增待办</button></div></header><p role="status" id="taskError"></p><div id="todo"></div></article><article><header><h2 id="newsHeading">最近动态</h2><button>查看全部</button></header><div id="news" class="panelScroll" role="region" aria-labelledby="newsHeading"></div></article></div>
+ <div class="panels"><article><header><h2>待办</h2><div class="taskActions"><button>查看全部</button><button id="taskAdd">＋ 新增待办</button></div></header><p role="status" id="taskError"></p><div id="todo"></div></article><article><header><h2 id="newsHeading">最近动态</h2><button>查看全部</button></header><div id="news-filters" class="taskTabs activity-tabs" role="group" aria-label="动态类型">${Object.entries(activityKinds).map(([kind, label]) => '<button type="button" data-kind="' + kind + '" aria-pressed="' + (kind === 'all') + '">' + label + '</button>').join('')}</div><div id="news" class="panelScroll" role="region" aria-labelledby="newsHeading"></div></article></div>
  <footer><b>常用工具</b><button>Upsell 跟进</button><button>KPI 看板</button><a href="./service-devis/">Devis 报价</a><a target="_blank" rel="noopener" href="https://yealinkfr.pages.dev/">法国资源中心</a><a target="_blank" rel="noopener" href="https://support.yealink.com/">技术支持</a></footer>
  <dialog aria-labelledby="listCaption"><header><h2 id="listCaption"></h2><button>关闭</button></header><p id="listError" role="status"></p><div></div></dialog>
  <dialog id="taskEdit" aria-labelledby="taskCaption"><form id="taskForm"><h2 id="taskCaption"></h2>
@@ -104,17 +106,17 @@ export function setupAccueil(host, visit, detail, writeTodos){
  <p id="editError" role="status"></p><div class="taskActions"><button type="button" id="taskCancel">取消</button><button id="taskSubmit">保存</button></div></form></dialog>`;
  const q=s=>root.querySelector(s),dlg=q('dialog');
  const clock=()=>{let d=new Date();q('#today').textContent='YEALINK FRANCE    /    '+d.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Shanghai'});root.querySelectorAll('time').forEach((e,i)=>e.textContent=d.toLocaleTimeString('en-GB',{timeZone:i?'Europe/Paris':'Asia/Shanghai',hour:'2-digit',minute:'2-digit'}))};clock();setInterval(clock,15000);
- let lists=[[],[]],day='',active=0;
+ let lists=[[],[]],day='',active=0,activityKind='all';
  const headings=['待办','最近动态'];
  const draw=(box,i,all=false)=>{
  if(i===0)return showTasks(box,all);
  const previousScroll=box.scrollTop;
- const entries=lists[1];
+ const entries=activityKind==='all'?lists[1]:lists[1].filter(entry=>entry.kind===activityKind);
  if(!all)box.tabIndex=entries.length?0:-1;
  box.replaceChildren();
  if(!entries.length){
    const empty=document.createElement('p');empty.className='taskEmpty';
-   empty.textContent=day?'暂无跟进记录':'正在读取动态…';box.append(empty);
+   empty.textContent=day?(activityKind==='all'?'暂无跟进记录':'暂无该类型的跟进记录'):'正在读取动态…';box.append(empty);
  }
  for(const {kind,row,item} of entries){
    const button=document.createElement('button');button.className='entry';
@@ -130,7 +132,21 @@ export function setupAccueil(host, visit, detail, writeTodos){
  }
  box.scrollTop=previousScroll;
  };
- function more(i){active=i;q('dialog h2').textContent=headings[i];draw(q('dialog div'),i,true);dlg.showModal();dlg.scrollTop=0}
+ function more(i){
+   active=i;
+   q('dialog h2').textContent=headings[i]+(i===1&&activityKind!=='all'?' · '+activityKinds[activityKind]:'');
+   draw(q('dialog div'),i,true);
+   dlg.showModal();
+   dlg.scrollTop=0;
+ }
+ q('#news-filters').addEventListener('click',event=>{
+   const button=event.target.closest('[data-kind]');
+   if(!button)return;
+   activityKind=button.dataset.kind;
+   q('#news-filters').querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
+   q('#news').scrollTop=0;
+   draw(q('#news'),1);
+ });
  q('dialog button').onclick=()=>dlg.close();root.querySelectorAll('article header button:not(#taskAdd)').forEach((b,i)=>b.onclick=()=>more(i));
  root.querySelectorAll('footer button').forEach((b,i)=>b.onclick=()=>visit(i?'kpi':'upsell'));
  const icons=['M16 20v-2a6 5 0 0 0-12 0v2 M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3 0 7m1 3q4 1 3 6','M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z M3 10h18','M4 4h16q2 0 2 2v10q0 2-2 2H9l-6 4V6Q3 4 4 4 M8 9h9m-9 4h5','M21 12a9 9 0 1 1-9-9h3 M8 11l4 4 9-11'];
