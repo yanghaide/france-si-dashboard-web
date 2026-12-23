@@ -870,7 +870,7 @@ async function request(path, args) {
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       if (writing && response.status === 409) scheduleBoardSync();
-      throw new Error(data.error ?? '无法访问看板，请重试。');
+      throw Object.assign(new Error(data.error ?? '无法访问看板，请重试。'), { status: response.status });
     }
     const data = await response.json();
     if (writing) {
@@ -988,25 +988,29 @@ function showWorkspace(kind, push = false) {
 }
 
 function sourceLink(source) {
-  const label = source?.label || source?.url || '';
-  if (/^https?:\/\/[^\s/]+/i.test(source?.url || '')) {
-    return '<a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
+  const url = source?.url || '';
+  const notion = /^https?:\/\/(?:[^/\s]+\.)?notion\.(?:com|so|site)(?:[/?#]|$)/i.test(url);
+  const label = source?.label || (notion ? '查看 Notion' : url);
+  if (/^https?:\/\/[^\s/]+/i.test(url)) {
+    return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
   }
   return esc(label);
 }
 
-function listOf(items, timeline = false) {
+function timelineList(items, editable = false) {
   if (!items?.length) return '';
-  if (timeline) return '<ul class="timeline-list">' + [...items].sort(newestFirst).map(item => {
+  const entries = items.map((item, index) => ({ item, index })).sort((a, b) => newestFirst(a.item, b.item));
+  return '<ul class="timeline-list">' + entries.map(({ item, index }) => {
     const date = item.date ? '<time datetime="' + esc(item.date) + '">' + esc(item.date) + '</time>' : '<span>日期待补</span>';
     const context = [esc(item.kind), sourceLink(item.source)].filter(Boolean).join(' · ');
-    return '<li><div class="timeline-meta">' + date + (context ? '<span>' + context + '</span>' : '') +
-      '</div><div class="multiline">' + esc(item.text) + '</div></li>';
-  }).join('') + '</ul>';
-  return '<ul>' + items.map(item => {
-    const parts = [esc(item.date), esc(item.kind), sourceLink(item.source)].filter(Boolean);
-    return '<li><span class="multiline">' + esc(item.text) + '</span>' +
-      (parts.length ? '<span class="entry-meta">' + parts.join(' · ') + '</span>' : '') + '</li>';
+    const meta = '<div class="timeline-meta">' + date + (context ? '<span>' + context + '</span>' : '') + '</div>';
+    const preview = esc([item.date, item.text?.slice(0, 40)].filter(Boolean).join(' '));
+    const controls = editable ? '<div class="timeline-actions">' +
+      action('编辑', 'quiet', 'data-followup-action="edit" data-followup-index="' + index + '" aria-label="编辑跟进记录 ' + preview + '"') +
+      action('删除', 'quiet danger-text', 'data-followup-action="delete" data-followup-index="' + index + '" aria-label="删除跟进记录 ' + preview + '"') +
+      '</div>' : '';
+    return '<li>' + (editable ? '<div class="timeline-head">' + meta + controls + '</div>' : meta) +
+      '<div class="multiline">' + esc(item.text) + '</div></li>';
   }).join('') + '</ul>';
 }
 const section = (title, contents, controls = '') => '<section class="drawer-section"><div class="block-heading"><h3>' + esc(title) +
@@ -1014,8 +1018,7 @@ const section = (title, contents, controls = '') => '<section class="drawer-sect
 const editRecordLink = (kind, row, title = '编辑', group = '') =>
   action(title, 'outline', 'data-edit="' + kind + '" data-id="' + esc(row.id) + '" data-group="' + group + '" aria-label="' +
     esc(title + (group ? ' ' + (allFields(kind).find(([key]) => key === group)?.[1] || group) : '')) + '"');
-const addFollowupLink = (kind, row, group) => action('＋ 记跟进', 'outline',
-  'data-edit="' + kind + '" data-id="' + esc(row.id) + '" data-group="' + group + '" data-new-followup');
+const followupKey = kind => kind === 'si' ? 'updates' : 'followups';
 const fact = (label, value) => '<dt>' + esc(label) + '</dt><dd class="multiline">' + esc(value) + '</dd>';
 const recordLabel = kind => ({ si: 'SI', project: '项目', consultation: '方案咨询' })[kind];
 
@@ -1046,11 +1049,12 @@ function recordDetails(kind, row) {
       if (type === 'url') {
         if (value) lists.push(section(label, sourceLink({ label: '打开' + label, url: value })));
       } else if (type === 'meetings') {
-        if (value?.length) lists.push(section(label, listOf(value.map(item => ({
+        if (value?.length) lists.push(section(label, timelineList(value.map(item => ({
           date: item.date, text: item.text, source: item.url ? { label: 'Notion', url: item.url } : null,
-        })), true), edit));
+        }))), edit));
       } else if (type === 'entries' || type === 'lines') {
-        if (value?.length) lists.push(section(label, listOf(type === 'lines' ? value.map(text => ({ text })) : value, type === 'entries'), edit));
+        if (value?.length) lists.push(section(label, type === 'entries' ? timelineList(value) :
+          '<ul>' + value.map(text => '<li class="multiline">' + esc(text) + '</li>').join('') + '</ul>', edit));
       } else if (type === 'links') {
         if (value?.length) lists.push(section(label, '<div class="source-list">' + value.map(sourceLink).join('') + '</div>', edit));
       } else if (type === 'extra') {
@@ -1070,12 +1074,10 @@ function recordDetails(kind, row) {
       '<dl class="project-facts">' + facts.join('') + '</dl>',
       editRecordLink(kind, row, '编辑', group[0][0])) : '') + lists.join('');
   };
-  const followupKey = si ? 'updates' : 'followups';
-  const history = si ? updates(row) : row.followups;
   const recent = section(si ? '最近进展' : '跟进记录',
-    listOf(history, true) || '<p class="missing">暂无跟进记录。</p>',
-    '<div class="actions">' + (history?.length ? editRecordLink(kind, row, '管理记录', followupKey) : '') +
-    addFollowupLink(kind, row, followupKey) + '</div>');
+    '<p id="followup-status" class="minor" role="status" hidden></p>' +
+    (timelineList(row[followupKey(kind)], true) || '<p class="missing">暂无跟进记录。</p>'),
+    action('＋ 记跟进', 'outline', 'data-followup-action="add"'));
   const tasks = section('待办', projectTodoList(row, kind), editRecordLink(kind, row, '管理待办', 'todos'));
   const sourceFacts = si && row.sourceProfile ? [
     ['最新赋能时间', row.sourceProfile.enablement],
@@ -1114,7 +1116,7 @@ function openDetails(kind, row, trigger, options = {}) {
   } else if (!options.back && state.active && (state.active.kind !== kind || state.active.id !== row.id) && details.contains(trigger)) {
     state.detailHistory.push({ ...state.active, scrollTop: details.scrollTop, focusKind: kind, focusId: row.id });
   }
-  state.active = { kind, id: row.id };
+  state.active = { kind, id: row.id, revision: row.revision };
   element('drawer-category').textContent = recordLabel(kind) + '详情';
   const back = element('details-back');
   const previous = state.detailHistory.at(-1);
@@ -1128,8 +1130,9 @@ function openDetails(kind, row, trigger, options = {}) {
   edit.setAttribute('aria-label', '编辑当前' + recordLabel(kind) + '资料');
   element('drawer-content').innerHTML = recordDetails(kind, row);
   if (!details.open) details.showModal();
-  const focus = options.focusKind && [...details.querySelectorAll('[data-open]')].find(button =>
-    button.dataset.open === options.focusKind && button.dataset.id === options.focusId);
+  const focus = options.focusSelector ? details.querySelector(options.focusSelector) :
+    options.focusKind && [...details.querySelectorAll('[data-open]')].find(button =>
+      button.dataset.open === options.focusKind && button.dataset.id === options.focusId);
   (focus || element(previousRow ? 'details-back' : 'details-close')).focus({ preventScroll: true });
   details.scrollTop = options.scrollTop ?? 0;
 }
@@ -1237,7 +1240,7 @@ function initApp() {
     if (!button) return;
     const { open, edit, add, reset, id, group, si, deleteConfirm, retry, archiveProject, convertConsultation } = button.dataset;
     if (open) openDetails(open, findRecord(open, id), button);
-    if (edit) openEditor(edit, findRecord(edit, id), { group, trigger: button, newFollowup: button.hasAttribute('data-new-followup') });
+    if (edit) openEditor(edit, findRecord(edit, id), { group, trigger: button });
     if (add) openEditor(add, null, { si, trigger: button });
     if (deleteConfirm) askDelete(deleteConfirm, findRecord(deleteConfirm, id));
     if (archiveProject) setProjectArchived(findRecord('project', archiveProject), button);
@@ -1993,8 +1996,11 @@ initUpsell();
 const editor = element('editor');
 const form = element('record-form');
 const deleteDialog = element('delete-record');
+const followupDialog = element('followup-dialog');
+const followupForm = element('followup-form');
 let editing;
 let deleting;
+let editingFollowup;
 
 function labelled(label, control, wide = false) {
   return '<label class="edit-field' + (wide ? ' wide' : '') + '"><span>' + esc(label) + '</span>' + control + '</label>';
@@ -2008,8 +2014,8 @@ function input(key, value, type = 'text', attributes = '') {
   return '<input type="' + type + '" name="' + key + '" value="' + esc(value) + '"' + maxlength + ' ' + attributes + '>';
 }
 
-function textarea(key, value, rows = 3, required = false) {
-  return '<textarea name="' + key + '" rows="' + rows + '" maxlength="8000"' + (required ? ' required' : '') + '>' + esc(value) + '</textarea>';
+function textarea(key, value, rows = 3) {
+  return '<textarea name="' + key + '" rows="' + rows + '" maxlength="8000">' + esc(value) + '</textarea>';
 }
 
 function selectField(key, value, choices, empty) {
@@ -2021,14 +2027,14 @@ function selectField(key, value, choices, empty) {
   ).join('') + '</select>';
 }
 
-function entryRow(type, value = {}, index, newFollowup = false) {
+function entryRow(type, value = {}, index) {
   let content = '';
   if (type === 'meetings') {
     content = labelled('会议时间', input('date', value.date, 'date')) +
       labelled('Notion 链接', input('url', value.url, 'url')) +
       labelled('简要说明', textarea('text', value.text, 2), true);
   } else if (type === 'entries') {
-    content = labelled('内容', textarea('text', value.text, 2, newFollowup), true) +
+    content = labelled('内容', textarea('text', value.text, 2), true) +
       labelled('日期', input('date', value.date, 'date')) +
       labelled('记录类型', input('kind', value.kind)) +
       labelled('来源名称', input('source-label', value.source?.label)) +
@@ -2051,13 +2057,12 @@ function entryRow(type, value = {}, index, newFollowup = false) {
 
 function repeatField(key, label, type, items = []) {
   const singular = type === 'meetings' ? '会议' : type === 'entries' ? '记录' : type === 'todos' ? '待办' : type === 'links' ? '来源' : '字段';
-  const expanded = editing.group === key || ['followups', 'todos'].includes(key) || (key === 'updates' && editing.kind === 'si' && !editing.row);
+  const expanded = editing.group === key || key === 'todos' || (!editing.row && key === followupKey(editing.kind));
   const entries = items.map((item, index) => ({ item, index }));
   if (type === 'entries' || type === 'meetings') entries.sort((a, b) => newestFirst(a.item, b.item));
-  const draft = editing.newFollowup && editing.group === key ? entryRow(type, { date: kpiToday() }, items.length, true) : '';
   return '<details class="repeat-field wide" data-repeat="' + key + '" data-type="' + type + '"' +
-    (expanded ? ' open' : '') + '><summary>' + esc(label) + ' <span class="repeat-count">' + (items.length + Number(Boolean(draft))) + '</span></summary>' +
-    '<div class="repeat-rows">' + draft + entries.map(({ item, index }) => entryRow(type, item, index)).join('') + '</div>' +
+    (expanded ? ' open' : '') + '><summary>' + esc(label) + ' <span class="repeat-count">' + items.length + '</span></summary>' +
+    '<div class="repeat-rows">' + entries.map(({ item, index }) => entryRow(type, item, index)).join('') + '</div>' +
     action('＋ 添加' + singular, 'outline', 'data-add-entry') + '</details>';
 }
 
@@ -2098,10 +2103,9 @@ function updateConditions(syncSales = false) {
 }
 
 function openEditor(kind, row, options = {}) {
-  editing = { kind, row, conversion: options.conversion, group: options.group, newFollowup: options.newFollowup, trigger: options.trigger, dirty: false, busy: false,
+  editing = { kind, row, conversion: options.conversion, group: options.group, trigger: options.trigger, dirty: false, busy: false,
     detailScrollTop: details.open && state.active?.kind === kind && state.active?.id === row?.id ? details.scrollTop : undefined };
-  element('editor-title').textContent = options.conversion ? '转为项目 · ' + options.conversion.name :
-    (row ? (options.newFollowup ? '记录跟进 · ' : '编辑 ') + row.name : '添加' + recordLabel(kind));
+  element('editor-title').textContent = options.conversion ? '转为项目 · ' + options.conversion.name : (row ? '编辑 ' + row.name : '添加' + recordLabel(kind));
   element('editor-save').textContent = options.conversion ? '创建并关联项目' : '保存';
   const data = row ? (kind === 'si' ? { ...row, customerGroup: siGroup(row) } : row) : options.data || {
     ...(options.si ? { siId: options.si } : {}),
@@ -2209,6 +2213,113 @@ async function afterMutation(message, saved) {
   flash(message);
   scheduleBoardSync();
   return true;
+}
+
+function refreshFollowupDetails(kind, row, message, index) {
+  if (!row) { details.close(); return; }
+  const focusSelector = Number.isInteger(index)
+    ? '[data-followup-action="edit"][data-followup-index="' + index + '"]'
+    : '[data-followup-action="add"]';
+  openDetails(kind, row, null, { scrollTop: details.scrollTop, focusSelector });
+  const status = element('followup-status');
+  status.textContent = message;
+  status.hidden = !message;
+}
+
+function openFollowup(event) {
+  const trigger = event.target.closest('[data-followup-action]');
+  if (!trigger || !state.active || followupDialog.open) return;
+  const { kind, id, revision } = state.active;
+  const row = findRecord(kind, id);
+  if (!row || row.revision !== revision) {
+    refreshFollowupDetails(kind, row, '资料已更新，请重新选择跟进记录。');
+    return;
+  }
+  const operation = trigger.dataset.followupAction;
+  const key = followupKey(kind);
+  const index = operation === 'add' ? null : Number(trigger.dataset.followupIndex);
+  const entry = index === null ? { date: kpiToday() } : row[key]?.[index];
+  if (!entry) return;
+  const remove = operation === 'delete';
+  editingFollowup = { kind, row, key, index, remove };
+  element('followup-title').textContent = ({ add: '记录跟进', edit: '编辑跟进记录', delete: '删除跟进记录' })[operation];
+  const fields = element('followup-fields');
+  fields.hidden = fields.disabled = remove;
+  for (const [name, value] of Object.entries({
+    date: entry.date, text: entry.text, kind: entry.kind, sourceLabel: entry.source?.label, sourceUrl: entry.source?.url,
+  })) followupForm.elements.namedItem(name).value = value ?? '';
+  element('followup-extra').open = false;
+  element('followup-delete-preview').hidden = !remove;
+  element('followup-excerpt').textContent = [entry.date || '日期待补', entry.text || entry.kind || entry.source?.label].filter(Boolean).join('\n');
+  element('followup-error').hidden = true;
+  const submit = element('followup-submit');
+  submit.textContent = remove ? '删除' : '保存';
+  submit.className = remove ? 'danger' : 'primary';
+  followupDialog.showModal();
+  (remove ? element('followup-cancel') : followupForm.elements.namedItem('text')).focus();
+}
+
+async function saveFollowup(event) {
+  event.preventDefault();
+  if (!editingFollowup || editingFollowup.busy) return;
+  const operation = editingFollowup;
+  const { kind, row, key, index, remove } = operation;
+  const output = element('followup-error');
+  if (findRecord(kind, row.id)?.revision !== row.revision) {
+    output.textContent = '资料已更新，请关闭后重新选择跟进记录。';
+    output.hidden = false;
+    return;
+  }
+  const entries = [...(row[key] || [])];
+  if (remove) {
+    entries.splice(index, 1);
+  } else {
+    const values = new FormData(followupForm);
+    const text = values.get('text').trim();
+    if (!text) {
+      output.textContent = '请填写跟进内容。';
+      output.hidden = false;
+      return;
+    }
+    const source = { label: values.get('sourceLabel').trim(), url: values.get('sourceUrl').trim() };
+    const entry = { text, date: values.get('date'), kind: values.get('kind').trim(),
+      ...(source.label || source.url ? { source } : {}) };
+    entries[index ?? entries.length] = entry;
+  }
+  const record = Object.fromEntries(allFields(kind).map(([field]) => [field, row[field]]));
+  record[key] = entries;
+  const submit = element('followup-submit');
+  const cancel = element('followup-cancel');
+  const fields = element('followup-fields');
+  operation.busy = true;
+  output.hidden = true;
+  cancel.disabled = fields.disabled = true;
+  setButtonBusy(submit, true, remove ? '删除中…' : '保存中…');
+  try {
+    const saved = await mutate(kind, row, 'PUT', record);
+    const message = remove ? '已删除这条跟进记录。' : '已保存跟进记录。';
+    const refreshed = await afterMutation(message, saved);
+    const current = findRecord(kind, row.id);
+    followupDialog.close();
+    if (refreshed && current && current.revision !== row.revision) {
+      refreshFollowupDetails(kind, current, message, remove ? undefined : index ?? entries.length - 1);
+    } else {
+      details.close();
+    }
+  } catch (error) {
+    if (error.status === 409 || error.status === 404) {
+      await loadBoard().catch(() => {});
+      output.textContent = '资料已变动，请关闭后重新选择跟进记录。';
+    } else {
+      output.textContent = error.message;
+    }
+    output.hidden = false;
+  } finally {
+    operation.busy = false;
+    cancel.disabled = false;
+    fields.disabled = remove;
+    setButtonBusy(submit, false);
+  }
 }
 
 async function saveEditor(event) {
@@ -2326,6 +2437,21 @@ form.addEventListener('invalid', event => {
 editor.addEventListener('cancel', event => { event.preventDefault(); cancelEditor(); });
 element('editor-close').addEventListener('click', cancelEditor);
 element('editor-cancel').addEventListener('click', cancelEditor);
+details.addEventListener('click', openFollowup);
+followupForm.addEventListener('submit', saveFollowup);
+element('followup-cancel').addEventListener('click', () => followupDialog.close());
+followupDialog.addEventListener('cancel', event => {
+  if (editingFollowup?.busy) event.preventDefault();
+});
+followupDialog.addEventListener('close', () => {
+  const closing = editingFollowup;
+  editingFollowup = null;
+  if (!closing || !details.open || state.active?.kind !== closing.kind || state.active.id !== closing.row.id) return;
+  const current = findRecord(closing.kind, closing.row.id);
+  if (!current || current.revision !== state.active.revision) {
+    refreshFollowupDetails(closing.kind, current, '资料已更新，请重新选择跟进记录。');
+  }
+});
 element('delete-cancel').addEventListener('click', () => deleteDialog.close());
 deleteDialog.addEventListener('cancel', event => {
   if (element('delete-confirm').disabled) event.preventDefault();
