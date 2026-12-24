@@ -373,10 +373,7 @@ export function setupAccueil(host, visit, detail, writeTodos,insights){
  };
  drawMeetings(false);
  if(!meetings.length)add(right,'small','暂无会议记录');
- if(meetings.length>3)link(right,'查看全部会议 →',btn=>{
- const open=!box.classList.contains('expanded');drawMeetings(open);
- btn.textContent=open?'收起会议':'查看全部会议 →';btn.setAttribute('aria-expanded',String(open));box.scrollTop=0;
- },'wide');
+ link(right,'查看全部会议 →',()=>visit('meeting'),'wide');
  }
  function render(boards,today){
  source=boards;
