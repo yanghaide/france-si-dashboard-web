@@ -1321,10 +1321,11 @@ function videoBand(p){
  if(!/^\d+$/.test(n))return 'unknown';
  return Number(n)>=50?'large':Number(n)>=20?'medium':'small';
 }
-const inPipeline=p=>isTracked(p)&&['P0','P1','P2','P3','P4'].includes(p.stage);
+const pipelineStages=['P0','P1','P2'];
+const inPipeline=p=>isTracked(p)&&pipelineStages.includes(p.stage);
 function homeInsights(b){
  const projects=b.project.rows.filter(inPipeline);
- const pipeline=['P0','P1','P2','P3','P4'].map(stage=>({stage,count:projects.filter(p=>p.stage===stage).length}));
+ const pipeline=pipelineStages.map(stage=>({stage,count:projects.filter(p=>p.stage===stage).length}));
  const bands=videoBands.map(([key,label])=>({key,label,count:projects.filter(p=>videoBand(p)===key).length}));
  const meetings=b.si.rows.flatMap(row=>(row.meetings||[]).map(m=>({row,m}))).sort((a,b)=>String(b.m.date||'').localeCompare(String(a.m.date||'')));
  function jump(key){
@@ -1366,7 +1367,7 @@ function qualityGroups(rows) {
     ['video','缺 Video 数量',p=>!String(p.units??'').trim()],
     ['mismatch','赢单状态或日期待核对',stageMismatch],
     ['range','Video 数量非整数格式',p=>!!String(p.units??'').trim()&&!/^\d+$/.test(String(p.units).trim())],
-    ...['P0','P1','P2','P3','P4'].map(s=>['stage:'+s,'在跟 · '+s,p=>isTracked(p)&&p.stage===s]),
+    ...pipelineStages.map(s=>['stage:'+s,'在跟 · '+s,p=>isTracked(p)&&p.stage===s]),
     ['repeat','同名同 SI 待核对',p=>counts.get(key(p))>1]
   ];
 }
