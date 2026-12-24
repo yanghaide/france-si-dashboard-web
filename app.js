@@ -535,6 +535,25 @@ function progressCell(item, fallback) {
     : unknown(fallback);
 }
 
+function visitRank(row,today=kpiToday()){
+  const active=(row.projects||[]).filter(p=>!p.archived&&!['丢单','搁置','P5'].includes(p.stage)&&
+    !(p.extra||[]).some(e=>e.label==='YCRM 项目状态'&&['终止','丢单','搁置'].includes(e.value)));
+  const late=[row,...active].flatMap(r=>r.todos||[]).filter(t=>!t.done&&t.text?.trim()&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)&&t.date<today).length;
+  const sale=active.filter(p=>p.won!=='是'&&['P0','P1','P2'].includes(p.stage));
+  const stage=['P2','P1','P0'].find(s=>sale.some(p=>p.stage===s));
+  const last=[...(row.updates||[]),...active.flatMap(p=>p.followups||[])].map(e=>e.date)
+    .filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d<=today&&Number.isFinite(Date.parse(d))).sort().at(-1);
+  const days=last?Math.floor((Date.parse(today)-Date.parse(last))/86400000):null;
+  const year=String(row.potential27?.value??'').trim()?'27':'26';
+  const raw=year==='27'?row.potential27.value:row.tier;
+  const potential=/^\d+(\.\d+)?$/.test(String(raw??'').trim())?Number(raw):0;
+  const reason=[late?late+' 项逾期':'',stage?stage+' × '+sale.filter(p=>p.stage===stage).length:'',
+    days===null?'缺跟进日期':days===0?'今天有跟进':days+' 天前跟进',potential?'20'+year+' 潜力 '+potential+'V':''].filter(Boolean);
+  const rank=(late?1e8:0)+({'P2':3,'P1':2,'P0':1}[stage]||0)*1e7+
+    (days!==null&&days>=30?1e6:0)+Math.min(potential,99999)*10+(row.focus?1:0);
+  return {rank,reason:reason.join(' · ')};
+}
+
 function customerCells(row) {
   const last = updates(row)[0];
   const potential = [
@@ -542,7 +561,7 @@ function customerCells(row) {
     ['2027 年', row.potential27?.value],
   ].map(([year, value]) => '<div class="si-potential-value">' + esc(year) + ' ' + (value ? pill(value) : unknown('待补')) + '</div>').join('');
   return [
-    openLink('si', row) + note([row.type, row.city].filter(Boolean).join(' · ')) +
+    openLink('si', row) + (boards.si.sortKey==='visitRank'?note(visitRank(row).reason):'') + note([row.type, row.city].filter(Boolean).join(' · ')) +
       (row.focus ? '<span class="pills minor">' + pill('重点', 'focus') + '</span>' : ''),
     potential, stagePill(row.stage), (esc(row.sales) || unknown()) + note(row.se ? 'SE · ' + row.se : ''),
     progressCell(last, '暂无进展'),
@@ -702,6 +721,7 @@ function sortOptions(kind) {
     }),
   ]);
   const derived = kind === 'si' ? [
+    { key: 'visitRank', label: '拜访优先级', direction: 'descending', value: row=>visitRank(row).rank },
     { key: 'projectCount', label: '关联项目数', value: row => row.projects.length },
   ] : [
     { key: 'followupDate', label: '最近跟进日期', value: row => latestFollowup(row)?.date, direction: 'descending' },
@@ -928,15 +948,32 @@ async function ensureArchiveLoaded(){
   })();
   return archivePending;
 }
+function mergeBoardBlocks(reply,prior){
+  const old=prior?[...prior.raw.clients,...prior.raw.projects,...prior.raw.consultations]:[];
+  const rows=reply.blocks.flatMap((block,i)=>{
+    if(block!==null)return block;
+    if(!prior||prior.hashes?.[i]!==reply.hashes[i])throw new Error('增量版本不匹配');
+    return old.slice(i*12,i*12+12);
+  });
+  const [s,p,c]=reply.lengths;
+  if(rows.length!==s+p+c)throw new Error('增量数据不完整');
+  return {...reply.meta,clients:rows.slice(0,s),projects:rows.slice(s,s+p),consultations:rows.slice(s+p)};
+}
+
 let confirmedSnapshot;
 async function readBoardSnapshot() {
   const key = boardCacheKey();
   const prior = key && confirmedSnapshot?.key === key ? confirmedSnapshot : null;
-  const reply = await request('/api/board?compact=1&archive='+(archiveRequested?'full':'summary')+'&previous=' + (prior?.version || ''));
+  const known=prior?.hashes?.length<=44?prior.hashes.join('.'):'';
+  const reply = await request('/api/board?compact=1&blocks=1&known='+known+'&archive='+(archiveRequested?'full':'summary')+'&previous=' + (prior?.version || ''));
+  if(reply.blocks){
+    try{reply.board=mergeBoardBlocks(reply,prior);}
+    catch{confirmedSnapshot=null;return request('/api/board');}
+  }
   if (!reply.board && !reply.unchanged) return reply;
   if (reply.unchanged && (!prior || reply.version !== prior.version)) return request('/api/board');
   const raw = reply.unchanged ? prior.raw : reply.board;
-  if (key && boardCacheKey() === key) confirmedSnapshot = { key, raw, version:reply.version };
+  if (key && boardCacheKey() === key) confirmedSnapshot = { key, raw, version:reply.version, hashes:reply.unchanged?prior.hashes:reply.hashes };
   const data = structuredClone(raw);
   const clients = new Map(data.clients.map(c=>[c.id,Object.assign(c,{projects:[],archivedProjects:[],consultations:[]})]));
   for(const p of data.projects) clients.get(p.siId)?.[p.archived?'archivedProjects':'projects'].push(p);
