@@ -1177,6 +1177,7 @@ function recordDetails(kind, row) {
   const supplemental = fields[kind].map(([title, group]) =>
     renderFieldGroup([title, group.filter(([key]) => secondaryKeys.has(key)&&(!si||!['contacts','meetings'].includes(key)))])).join('') + latest + archivedNames;
   return '<div class="drawer-heading"><h2 id="drawer-title">' + esc(row.name) + '</h2><div class="actions detail-actions">' +
+    (si && row.meetings?.length ? action('查看会议（'+row.meetings.length+'）','outline','data-si-meetings') : '') +
     (kind === 'project' ? archiveLink(row) : '') +
     action('删除' + recordLabel(kind), 'outline danger-text', 'data-delete-confirm="' + kind + '" data-id="' + esc(row.id) + '"') +
     '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' +
@@ -1213,6 +1214,12 @@ function openDetails(kind, row, trigger, options = {}) {
   edit.dataset.id = row.id;
   edit.setAttribute('aria-label', '编辑当前' + recordLabel(kind) + '资料');
   element('drawer-content').innerHTML = recordDetails(kind, row);
+  const meetingButton=details.querySelector('[data-si-meetings]');
+  if(meetingButton)meetingButton.onclick=()=>{
+   details.close();element('meeting-type').value='si';element('meeting-search').value='';
+   renderMeetings();element('meeting-si').value=row.id;renderMeetings();
+   showWorkspace('meeting',location.hash!=='#meeting-board');element('meeting-search').focus();
+  };
   if (!details.open) details.showModal();
   const focus = options.focusSelector ? details.querySelector(options.focusSelector) :
     options.focusKind && [...details.querySelectorAll('[data-open]')].find(button =>
@@ -1291,7 +1298,7 @@ function homeInsights(b){
  const projects=b.project.rows.filter(inPipeline);
  const pipeline=pipelineStages.map(stage=>({stage,count:projects.filter(p=>p.stage===stage).length}));
  const bands=videoBands.map(([key,label])=>({key,label,count:projects.filter(p=>videoBand(p)===key).length}));
- const meetings=b.si.rows.flatMap(row=>(row.meetings||[]).map(m=>({row,m}))).sort((a,b)=>String(b.m.date||'').localeCompare(String(a.m.date||'')));
+ const meetings=meetingClients(b.si.rows).flatMap(row=>(row.meetings||[]).map(m=>({row,m}))).sort((a,b)=>String(b.m.date||'').localeCompare(String(a.m.date||'')));
  function jump(key){
   ++archiveViewToken;boards.project.archived=false;showWorkspace('project',true);refreshFilters('project',true);
   element(key.startsWith('stage:')?'quick-stage':'quick-size').value=key.split(':')[1];refreshFilters('project');
@@ -1360,20 +1367,35 @@ function setupMeetingBoard(){
  .project-quick{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 20px;font-size:13px}
  .project-quick select{padding:7px 9px}
  </style><div class="meeting-bar"><h2>会议记录 <span id="meeting-count" class="result-total"></span></h2><button class="primary" id="meeting-add" disabled>＋ 新增会议</button></div>
- <div class="meeting-tools"><input id="meeting-search" type="search" placeholder="搜索客户、会议内容或日期，多个关键词用空格分隔" aria-label="会议关键词搜索"><select id="meeting-si" aria-label="筛选会议客户"></select><button class="quiet" id="meeting-clear">清除筛选</button></div><div id="meeting-results"></div>`;
+ <div class="meeting-tools"><input id="meeting-search" type="search" placeholder="搜索客户、会议内容或日期，多个关键词用空格分隔" aria-label="会议关键词搜索"><select id="meeting-type" aria-label="会议类别"><option value="">全部会议</option><option value="si">已关联 SI</option><option value="other">其他客户交流</option><option value="team">内部会议</option><option value="training">培训 / Webinar</option></select><select id="meeting-si" aria-label="筛选会议客户"></select><button class="quiet" id="meeting-clear">清除筛选</button></div><div id="meeting-results"></div>`;
  element('meeting-search').oninput=renderMeetings;
+ element('meeting-type').onchange=()=>{element('meeting-si').value='';renderMeetings()};
  element('meeting-si').onchange=renderMeetings;
- element('meeting-clear').onclick=()=>{element('meeting-si').value='';element('meeting-search').value='';renderMeetings()};
+ element('meeting-clear').onclick=()=>{element('meeting-type').value='';element('meeting-si').value='';element('meeting-search').value='';renderMeetings()};
  element('meeting-add').onclick=()=>meetingEdit(findRecord('si',element('meeting-si').value));
 }
+function meetingClients(rows){
+ const groups=new Map();
+ for(const {name,m} of state.data?.notionMeetings||[]){
+  const key=fold(name.trim());
+  if(!groups.has(key))groups.set(key,{name,id:'notion:'+key,notionOnly:true,meetings:[]});
+  groups.get(key).meetings.push(m);
+ }
+ return [...rows,...groups.values()];
+}
+function meetingCategory(row){
+ return !row.notionOnly?'si':row.name==='内部会议'?'team':row.name==='培训 / Webinar'?'training':'other';
+}
 function renderMeetings(){
- const clients=boards.si.rows;
+ const clients=meetingClients(boards.si.rows);
  const all=clients.flatMap(row=>(row.meetings||[]).map((m,index)=>({row,m,index}))).sort((a,b)=>String(b.m.date||'').localeCompare(String(a.m.date||'')));
+ const type=element('meeting-type').value;
+ const scoped=all.filter(({row})=>!type||meetingCategory(row)===type);
  const filter=element('meeting-si'),prev=filter.value;
- filter.replaceChildren(new Option('全部客户',''),...[...new Set(all.map(x=>x.row))].sort((a,b)=>a.name.localeCompare(b.name)).map(r=>new Option(r.name,r.id)));
+ filter.replaceChildren(new Option('全部客户',''),...[...new Set(scoped.map(x=>x.row))].sort((a,b)=>a.name.localeCompare(b.name)).map(r=>new Option(r.name,r.id)));
  filter.value=prev;if(filter.selectedIndex<0)filter.selectedIndex=0;
  const terms=fold(element('meeting-search').value.trim()).split(/\s+/).filter(Boolean);
- const list=all.filter(({row,m})=>{
+ const list=scoped.filter(({row,m})=>{
   if(filter.value&&row.id!==filter.value)return false;
   const content=fold([row.name,...(row.aliases||[]),m.text,m.date,m.url].join(' '));
   return terms.every(term=>content.includes(term));
@@ -1382,7 +1404,7 @@ function renderMeetings(){
  element('meeting-total').textContent=all.length;
  element('meeting-count').textContent=list.length+' 条';
  const box=element('meeting-results');
- box.innerHTML=list.map(({row,m},i)=>'<article class="meeting-row"><div class="meeting-head"><div class="meeting-actions"><time>'+esc(m.date||'日期待补')+'</time><button class="quiet" data-client="'+i+'">'+esc(row.name)+'</button></div><div class="meeting-actions">'+(m.url?sourceLink({url:m.url,label:/notion\.(com|so|site)/i.test(m.url)?'查看 Notion ↗':'会议原文 ↗'}):'')+'<button class="outline" data-modify="'+i+'">编辑</button><button class="quiet" data-drop="'+i+'">删除</button></div></div><p>'+esc(m.text||'暂无摘要')+'</p></article>').join('')||'<p>没有符合条件的会议记录。</p>';
+ box.innerHTML=list.map(({row,m},i)=>'<article class="meeting-row"><div class="meeting-head"><div class="meeting-actions"><time>'+esc(m.date||'日期待补')+'</time>'+(row.notionOnly?'<b>'+esc(row.name)+'</b>':'<button class="quiet" data-client="'+i+'">'+esc(row.name)+' ↗</button>')+'</div><div class="meeting-actions">'+(m.url?sourceLink({url:m.url,label:/notion\.(com|so|site)/i.test(m.url)?'查看 Notion ↗':'会议原文 ↗'}):'')+(row.notionOnly?'':'<button class="outline" data-modify="'+i+'">编辑</button><button class="quiet" data-drop="'+i+'">删除</button>')+'</div></div><p>'+esc(m.text||'暂无摘要')+'</p></article>').join('')||'<p>没有符合条件的会议记录。</p>';
  box.onclick=e=>{
   const button=e.target.closest('button');if(!button)return;
   const d=button.dataset, item=list[Number(d.client??d.modify??d.drop)];if(!item)return;
@@ -1419,7 +1441,7 @@ function meetingEdit(row,index=null,remove=false){
   try{
    const data=Object.fromEntries(allFields('si').map(([key])=>[key,current[key]]));
    const saved=await mutate('si',current,'PUT',{...data,meetings});
-   if(!remove&&index===null){element('meeting-search').value='';element('meeting-si').value='';renderMeetings()}
+   if(!remove&&index===null){element('meeting-type').value='';element('meeting-search').value='';element('meeting-si').value='';renderMeetings()}
    await afterMutation(remove?'已删除会议记录':'已保存会议记录',saved);dlg.close();
   }catch(error){err.textContent=error.message}finally{busy=false;for(const b of f.querySelectorAll('button'))b.disabled=false}
  };
