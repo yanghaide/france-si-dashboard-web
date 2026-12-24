@@ -805,7 +805,9 @@ function renderBoard(kind) {
   const query = fold(element(info.searchId).value.trim()).split(/\s+/).filter(Boolean);
   const fieldFilter = fieldFilters.get(kind);
   element(kind === 'si' ? 'clear' : info.prefix + 'reset').hidden = !query.length && !fieldFilter?.hasRules();
-  const matching = info.rows.filter(row => (!project || Boolean(row.archived) === info.archived) &&
+  const check=project?projectQualityFilter(info):null;
+  if(project && element('project-quality').value)element('project-reset').hidden=false;
+  const matching = info.rows.filter(row => (!project || (Boolean(row.archived) === info.archived && check(row))) &&
     (kind !== 'si' || info.category === 'all' || ({ middle: '中腰客户', other: '其他客户', head: '头部客户' })[info.category] === siGroup(row)) &&
     (kind !== 'si' || info.category !== 'middle' || info.potentialGroup === 'all' || potentialGroup(row) === info.potentialGroup) &&
     (fieldFilter?.matches(row) ?? true) &&
@@ -855,6 +857,7 @@ function renderBoard(kind) {
 function refreshFilters(kind, reset = false) {
   const info = boards[kind];
   if (reset) {
+    if(kind==='project')element('project-quality').value='';
     element(info.searchId).value = '';
     fieldFilters.get(kind)?.clear();
   }
@@ -1090,9 +1093,10 @@ function recordDetails(kind, row) {
       editRecordLink(kind, row, '编辑', group[0][0])) : '') + lists.join('');
   };
   const recent = section(si ? '最近进展' : '跟进记录',
+    (['si','project'].includes(kind)?'<div id="prior-followups" class="minor" hidden></div>':'') +
     '<p id="followup-status" class="minor" role="status" hidden></p>' +
     (timelineList(row[followupKey(kind)], true) || '<p class="missing">暂无跟进记录。</p>'),
-    action('＋ 记跟进', 'outline', 'data-followup-action="add"'));
+    (['si','project'].includes(kind)?action('历史版本','quiet','data-prior-notes="1"'):'') + action('＋ 记跟进', 'outline', 'data-followup-action="add"'));
   const tasks = section('待办', projectTodoList(row, kind), editRecordLink(kind, row, '管理待办', 'todos'));
   const sourceFacts = si && row.sourceProfile ? [
     ['最新赋能时间', row.sourceProfile.enablement],
@@ -1169,7 +1173,79 @@ function flash(message) {
   noticeTimer = setTimeout(() => { notice.hidden = true; }, 7000);
 }
 
+function qualityGroups(rows) {
+  const counts = new Map();
+  const key = p => JSON.stringify([fold((p.name||'').trim()),p.siId||fold((p.si||'').trim())]);
+  for(const p of rows) if(p.name && (p.siId||p.si)) counts.set(key(p),(counts.get(key(p))||0)+1);
+  return [
+    ['','全部项目',()=>true],
+    ['number','缺正式报备号',p=>!(p.extra||[]).some(e=>e.label==='项目报备号' && String(e.value??'').trim())],
+    ['si','未关联 SI',p=>!p.siId],
+    ['url','缺 YCRM 链接',p=>!/^https:\/\/ycrm\.yealink-inc\.com\//i.test(p.projectUrl||'')],
+    ['video','缺 Video 数量',p=>!String(p.units??'').trim()],
+    ['repeat','同名同 SI 待核对',p=>counts.get(key(p))>1]
+  ];
+}
+function projectQualityFilter(info) {
+  const control=element('project-quality');
+  const groups=qualityGroups(info.rows);
+  const current=info.rows.filter(p=>!!p.archived===info.archived);
+  const value=control.value;
+  for(const [id,label,test] of groups){
+    let option=Array.from(control.options).find(o=>o.value===id);
+    if(!option){ option=new Option(label,id);control.add(option); }
+    option.textContent=label+'（'+current.filter(test).length+'）';
+  }
+  return groups.find(g=>g[0]===value)?.[2] || groups[0][2];
+}
+async function viewPriorFollowups(event){
+  const trigger=event.target.closest('[data-prior-notes]');
+  if(!trigger || !state.active)return;
+  const {kind,id,revision}=state.active;
+  const box=element('prior-followups');
+  if(!box)return;
+  if(!box.hidden){box.hidden=true;trigger.textContent='历史版本';return;}
+  box.hidden=false;
+  trigger.textContent='收起历史';
+  box.textContent='正在读取历史版本…';
+  trigger.disabled=true;
+  try{
+    const {history}=await request('/api/followup-history?'+new URLSearchParams({kind,id}));
+    if(!box.isConnected)return;
+    box.textContent=history.length?'最近 30 次修改或删除前的内容。恢复为新记录，原记录保留。':'暂无历史。开启后修改或删除的跟进会保留在这里。';
+    for(const item of history)for(const note of item.entries){
+      if(!note?.text)continue;
+      const line=document.createElement('p');
+      line.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid #ddd;padding-top:10px';
+      line.textContent='变更于 '+new Date(item.changed_at).toLocaleString('zh-CN')+' · 原日期 '+(note.date||'未填')+'\n'+note.text+'\n';
+      const button=document.createElement('button');
+      button.type='button';button.className='outline';button.textContent='预览并恢复';
+      button.onclick=()=>{
+        if(!box.isConnected||state.active?.id!==id||state.active?.revision!==revision)return;
+        const add=details.querySelector('[data-followup-action="add"]');
+        add?.click();
+        if(!followupDialog.open||editingFollowup?.row.id!==id||editingFollowup.index!==null)return;
+        element('followup-title').textContent='恢复为新跟进';
+        for(const [name,value] of Object.entries({date:note.date,text:note.text,kind:note.kind,sourceLabel:note.source?.label,sourceUrl:note.source?.url}))
+          followupForm.elements.namedItem(name).value=value??'';
+      };
+      line.append(button);box.append(line);
+    }
+  }catch(error){box.textContent=error.message;}finally{trigger.disabled=false;}
+}
 function initApp() {
+  const quality=document.createElement('select');
+  quality.id='project-quality';
+  quality.setAttribute('aria-label','项目资料核对');
+  quality.className='outline';
+  quality.style.cssText='max-width:100%;min-height:34px;padding:5px 9px;border:1px solid #c9d9d3;border-radius:8px;background:white;color:#165d4a';
+  const qualityLabel=document.createElement('label');
+  qualityLabel.textContent='资料核对 ';
+  qualityLabel.style.cssText='font-size:13px;white-space:nowrap';
+  qualityLabel.append(quality);
+  element('project-search').closest('label').before(qualityLabel);
+  quality.addEventListener('change',()=>refreshFilters('project'));
+  details.addEventListener('click',viewPriorFollowups);
   document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
   document.querySelectorAll('[data-si-category]').forEach(button => button.addEventListener('click', () => {
     boards.si.category = button.dataset.siCategory;
