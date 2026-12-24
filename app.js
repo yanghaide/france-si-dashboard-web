@@ -1,5 +1,5 @@
 import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261220-tasks';
-import { setupAccueil } from './home.js?v=20261223-board';
+import { setupAccueil } from './home.js?v=20261224-desk';
 await ready();
 const projectStages = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', '丢单', '搁置', '其他'];
 const projectWinLabel = value => value === '是' ? '已赢单' : '未赢单';
@@ -828,7 +828,7 @@ function renderBoard(kind) {
   const check=project?projectQualityFilter(info):null;
   const watch=project?watchFilter(info):null;
   if(project){
-    element('board-trash').hidden=!canDeleteRecords;
+    element('board-trash').hidden=element('board-log').hidden=!canDeleteRecords;
     if(!info.archived && element('watch-filter').value!=='all')element('project-reset').hidden=false;
   }
   if(project && element('project-quality').value)element('project-reset').hidden=false;
@@ -965,7 +965,7 @@ async function readBoardSnapshot() {
   const key = boardCacheKey();
   const prior = key && confirmedSnapshot?.key === key ? confirmedSnapshot : null;
   const known=prior?.hashes?.length<=44?prior.hashes.join('.'):'';
-  const reply = await request('/api/board?compact=1&blocks=1&known='+known+'&archive='+(archiveRequested?'full':'summary')+'&previous=' + (prior?.version || ''));
+  const reply = await request('/api/board?compact=1&blocks=1&known='+known+'&archive='+(archiveRequested?'full':'summary')+'&stamp='+encodeURIComponent(prior?.stamp||'')+'&previous=' + (prior?.version || ''));
   if(reply.blocks){
     try{reply.board=mergeBoardBlocks(reply,prior);}
     catch{confirmedSnapshot=null;return request('/api/board');}
@@ -973,7 +973,7 @@ async function readBoardSnapshot() {
   if (!reply.board && !reply.unchanged) return reply;
   if (reply.unchanged && (!prior || reply.version !== prior.version)) return request('/api/board');
   const raw = reply.unchanged ? prior.raw : reply.board;
-  if (key && boardCacheKey() === key) confirmedSnapshot = { key, raw, version:reply.version, hashes:reply.unchanged?prior.hashes:reply.hashes };
+  if (key && boardCacheKey() === key) confirmedSnapshot = { key, raw, version:reply.version, stamp:reply.stamp, hashes:reply.unchanged?prior.hashes:reply.hashes };
   const data = structuredClone(raw);
   const clients = new Map(data.clients.map(c=>[c.id,Object.assign(c,{projects:[],archivedProjects:[],consultations:[]})]));
   for(const p of data.projects) clients.get(p.siId)?.[p.archived?'archivedProjects':'projects'].push(p);
@@ -1169,13 +1169,14 @@ function recordDetails(kind, row) {
     'extra', 'technical', 'loan', 'loanDate', 'loanReturn', 'loanProduct']);
   const [profile, ...otherGroups] = fields[kind].map(([title, group]) =>
     [title, group.filter(([key]) => !secondaryKeys.has(key))]);
+  const people=si?fields[kind].map(([title,group])=>renderFieldGroup([title,group.filter(([key])=>['contacts','meetings'].includes(key))])).join(''):'';
   const supplemental = fields[kind].map(([title, group]) =>
-    renderFieldGroup([title, group.filter(([key]) => secondaryKeys.has(key))])).join('') + latest + archivedNames;
+    renderFieldGroup([title, group.filter(([key]) => secondaryKeys.has(key)&&(!si||!['contacts','meetings'].includes(key)))])).join('') + latest + archivedNames;
   return '<div class="drawer-heading"><h2 id="drawer-title">' + esc(row.name) + '</h2><div class="actions detail-actions">' +
     (kind === 'project' ? archiveLink(row) : '') +
     action('删除' + recordLabel(kind), 'outline danger-text', 'data-delete-confirm="' + kind + '" data-id="' + esc(row.id) + '"') +
     '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' +
-    renderFieldGroup(profile) + recent + tasks + relationship + consultationLinks + conversion +
+    renderFieldGroup(profile) + recent + tasks + people + relationship + consultationLinks + conversion +
     otherGroups.map(renderFieldGroup).join('') + kpiRecordSection(kind, row) +
     (supplemental ? '<details class="drawer-more"><summary>更多资料</summary>' + supplemental + '</details>' : '');
 }
@@ -1233,13 +1234,14 @@ function flash(message) {
   noticeTimer = setTimeout(() => { notice.hidden = true; }, 7000);
 }
 
-const watchLabels={overdue:'待办逾期',order:'已过预计下单日',stale:'30 天未跟进',missing:'无跟进日期',plan:'无未完成待办'};
+const watchLabels={loan:'借测到期或 7 天内归还',overdue:'待办逾期',order:'已过预计下单日',stale:'30 天未跟进',missing:'无跟进日期',plan:'无未完成待办'};
 function projectWatch(p,today=kpiToday()){
  if(p.archived||['丢单','搁置','P5'].includes(p.stage))return [];
  const status=(p.extra||[]).find(e=>e.label==='YCRM 项目状态')?.value;
  if(['终止','丢单','搁置'].includes(status))return [];
  const flags=[];
  const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ if(p.loan==='是'&&valid(p.loanReturn)&&Date.parse(p.loanReturn)-Date.parse(today)<=7*86400000)flags.push('loan');
  const tasks=(p.todos||[]).filter(t=>!t.done&&t.text?.trim());
  if(tasks.some(t=>valid(t.date)&&t.date<today))flags.push('overdue');
  if(p.won==='是'||['P3','P4'].includes(p.stage))return flags;
@@ -1304,6 +1306,53 @@ async function openTrash(){
   }
  }catch(error){output.textContent=error.message;}
 }
+function isTracked(p){
+ return !p.archived&&!['终止','丢单','搁置'].includes(p.stage)&&!(p.extra||[]).some(e=>e.label==='YCRM 项目状态'&&['终止','丢单','搁置'].includes(e.value));
+}
+function stageMismatch(p){
+ return (p.won==='是'&&(['P0','P1','P2'].includes(p.stage)||!p.winDate)) || (p.won==='否'&&['P3','P4','P5'].includes(p.stage));
+}
+function homeInsights(b,today){
+ const projects=b.project.rows.filter(isTracked);
+ const pipeline=['P0','P1','P2','P3','P4'].map(stage=>{
+  const rows=projects.filter(p=>p.stage===stage);
+  const valid=rows.filter(p=>/^\d+$/.test(String(p.units??'').trim()));
+  return {stage,count:rows.length,volume:valid.reduce((n,p)=>n+Number(p.units),0),missing:rows.length-valid.length};
+ });
+ const visits=b.si.rows.map(row=>({row,...visitRank(row,today)})).filter(v=>v.rank>0).sort((a,b)=>b.rank-a.rank).slice(0,3);
+ const warnings=Object.entries(watchLabels).map(([key,label])=>({key,label,count:projects.filter(p=>projectWatch(p,today).includes(key)).length}));
+ function jump(key){
+  if(key==='visit'){
+   showWorkspace('si',true);
+   document.querySelector('[data-si-category="all"]').click();
+   refreshFilters('si',true);setSort('si','visitRank','descending');return;
+  }
+  ++archiveViewToken;boards.project.archived=false;showWorkspace('project',true);refreshFilters('project',true);
+  element(key.startsWith('stage:')?'project-quality':'watch-filter').value=key;
+  refreshFilters('project');
+ }
+ return {visits,pipeline,warnings,jump,goals:state.data?.kpi?.goals||[]};
+}
+async function openBoardLog(){
+ const modal=document.createElement('dialog');
+ modal.style.cssText='margin:auto;inset:0;width:min(640px,94vw);height:fit-content;max-height:82vh;overflow:auto;padding:22px;border:1px solid #d6e1de;border-radius:16px;background:white;color:#20302a';
+ modal.setAttribute('aria-label','操作日志');
+ modal.innerHTML='<button class="outline" style="float:right">关闭</button><h2>操作日志</h2><p role="status">正在读取…</p><div></div>';
+ document.body.append(modal);modal.addEventListener('close',()=>modal.remove(),{once:true});modal.querySelector('button').onclick=()=>modal.close();modal.showModal();
+ const out=modal.querySelector('p');
+ try{
+  const {events,latest}=await request('/api/board-log');
+  out.textContent=(latest?'最近快照 '+new Date(latest).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'（北京时间）':'暂无快照')+' · '+(events.length?'最近 '+events.length+' 条操作':'启用后暂无操作');
+  const labels={si:'客户',project:'项目',consultations:'方案咨询',kpi_targets:'KPI 目标',kpi_definitions:'KPI 指标',kpi_contributions:'KPI 贡献',upsell_records:'Upsell',insert:'新增',update:'修改',restore:'恢复',delete:'删除',updates:'跟进',followups:'跟进',siId:'关联客户',stage:'阶段',todos:'待办',units:'Video 台数',archived:'归档',body:'记录内容',revision:'版本',name:'名称'};
+  for(const e of events){
+   const line=document.createElement('div');
+   line.style.cssText='border-top:1px solid #dce6e1;padding:12px 0;white-space:pre-line;overflow-wrap:anywhere;font-size:14px';
+   line.textContent=[new Date(e.at).toLocaleString('zh-CN'),e.actor||'未记录操作者',labels[e.operation]||e.operation,labels[e.resource]||e.resource,e.name||e.record_id].join(' · ')+(e.operation==='update'?'\n'+(e.fields||[]).filter(k=>k!=='revision').map(k=>labels[k]||k).join('、'):'');
+   modal.querySelector('div').append(line);
+  }
+ }catch(e){out.textContent=e.message;}
+}
+
 function qualityGroups(rows) {
   const counts = new Map();
   const key = p => JSON.stringify([fold((p.name||'').trim()),p.siId||fold((p.si||'').trim())]);
@@ -1314,6 +1363,10 @@ function qualityGroups(rows) {
     ['si','未关联 SI',p=>!p.siId],
     ['url','缺 YCRM 链接',p=>!/^https:\/\/ycrm\.yealink-inc\.com\//i.test(p.projectUrl||'')],
     ['video','缺 Video 数量',p=>!String(p.units??'').trim()],
+    ['loanDate','借测缺归还日期',p=>p.loan==='是'&&!p.loanReturn],
+    ['mismatch','赢单状态或日期待核对',stageMismatch],
+    ['range','Video 数量非整数格式',p=>!!String(p.units??'').trim()&&!/^\d+$/.test(String(p.units).trim())],
+    ...['P0','P1','P2','P3','P4'].map(s=>['stage:'+s,'在跟 · '+s,p=>isTracked(p)&&p.stage===s]),
     ['repeat','同名同 SI 待核对',p=>counts.get(key(p))>1]
   ];
 }
@@ -1384,7 +1437,8 @@ function initApp() {
   const trash=document.createElement('button');
   trash.type='button';trash.className='quiet';trash.id='board-trash';trash.textContent='回收站';trash.hidden=true;trash.style.marginLeft='auto';
   trash.addEventListener('click',openTrash);
-  wrap.append(label,trash);
+  const logs=trash.cloneNode(false);logs.id='board-log';logs.textContent='操作日志';logs.style.marginLeft='0';logs.addEventListener('click',openBoardLog);
+  wrap.append(label,trash,logs);
   document.querySelector('.project-archive-filter').after(wrap);
   element('project-search').closest('label').before(qualityLabel);
   quality.addEventListener('change',()=>refreshFilters('project'));
@@ -2710,6 +2764,6 @@ const refreshAccueil = accessScope!=='upsell' && accessScope!=='devis' ? setupAc
  const project=kind==='project';
  const saved=await mutate(kind,row,project?'PATCH':'PUT',project?{todos}:{...row,todos});
  await afterMutation('已更新待办',saved);
-}) : null;
+},homeInsights) : null;
 if (!refreshAccueil) element('tab-home').hidden=true;
 initApp();
