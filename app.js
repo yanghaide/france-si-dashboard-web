@@ -554,7 +554,7 @@ function customerCells(row) {
 function projectCells(row) {
   const loanDetails = row.loan === '是' ? [row.loanDate, row.loanProduct].filter(Boolean).join(' · ') : '';
   return [
-    openLink('project', row) + note(row.sku) + note(row.reportDate ? '报备 ' + row.reportDate : '') +
+    openLink('project', row) + watchNote(row) + note(row.sku) + note(row.reportDate ? '报备 ' + row.reportDate : '') +
       (row.projectUrl ? '<span class="minor">' + sourceLink({ label: '项目链接', url: row.projectUrl }) + '</span>' : ''),
     (esc(row.si) || unknown()) + note(row.sales), projectStageSelect(row),
     (row.loan ? pill(row.loan, row.loan === '是' ? 'focus' : '') : unknown('未确认')) + note(loanDetails),
@@ -806,8 +806,13 @@ function renderBoard(kind) {
   const fieldFilter = fieldFilters.get(kind);
   element(kind === 'si' ? 'clear' : info.prefix + 'reset').hidden = !query.length && !fieldFilter?.hasRules();
   const check=project?projectQualityFilter(info):null;
+  const watch=project?watchFilter(info):null;
+  if(project){
+    element('board-trash').hidden=!canDeleteRecords;
+    if(!info.archived && element('watch-filter').value!=='all')element('project-reset').hidden=false;
+  }
   if(project && element('project-quality').value)element('project-reset').hidden=false;
-  const matching = info.rows.filter(row => (!project || (Boolean(row.archived) === info.archived && check(row))) &&
+  const matching = info.rows.filter(row => (!project || (Boolean(row.archived) === info.archived && check(row) && watch(row))) &&
     (kind !== 'si' || info.category === 'all' || ({ middle: '中腰客户', other: '其他客户', head: '头部客户' })[info.category] === siGroup(row)) &&
     (kind !== 'si' || info.category !== 'middle' || info.potentialGroup === 'all' || potentialGroup(row) === info.potentialGroup) &&
     (fieldFilter?.matches(row) ?? true) &&
@@ -857,7 +862,7 @@ function renderBoard(kind) {
 function refreshFilters(kind, reset = false) {
   const info = boards[kind];
   if (reset) {
-    if(kind==='project')element('project-quality').value='';
+    if(kind==='project'){element('project-quality').value='';element('watch-filter').value='all';}
     element(info.searchId).value = '';
     fieldFilters.get(kind)?.clear();
   }
@@ -1191,6 +1196,77 @@ function flash(message) {
   noticeTimer = setTimeout(() => { notice.hidden = true; }, 7000);
 }
 
+const watchLabels={overdue:'待办逾期',order:'已过预计下单日',stale:'30 天未跟进',missing:'无跟进日期',plan:'无未完成待办'};
+function projectWatch(p,today=kpiToday()){
+ if(p.archived||['丢单','搁置','P5'].includes(p.stage))return [];
+ const status=(p.extra||[]).find(e=>e.label==='YCRM 项目状态')?.value;
+ if(['终止','丢单','搁置'].includes(status))return [];
+ const flags=[];
+ const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ const tasks=(p.todos||[]).filter(t=>!t.done&&t.text?.trim());
+ if(tasks.some(t=>valid(t.date)&&t.date<today))flags.push('overdue');
+ if(p.won==='是'||['P3','P4'].includes(p.stage))return flags;
+ const due=(p.extra||[]).find(e=>e.label==='预计下单')?.value;
+ if(valid(due)&&due<today)flags.push('order');
+ const last=(p.followups||[]).map(x=>x.date).filter(d=>valid(d)&&d<=today).sort().at(-1);
+ if(!last)flags.push('missing');
+ else if(Date.parse(today)-Date.parse(last)>=30*86400000)flags.push('stale');
+ if(!tasks.length)flags.push('plan');
+ return flags;
+}
+function watchFilter(info){
+ const control=element('watch-filter');
+ control.parentElement.hidden=info.archived;
+ if(info.archived)return ()=>true;
+ const rows=info.rows.filter(p=>!p.archived);
+ const all=new Map(rows.map(p=>[p,projectWatch(p)]));
+ for(const [key,label] of Object.entries({all:'全部',...watchLabels})){
+  let option=Array.from(control.options).find(o=>o.value===key);
+  if(!option){option=new Option(label,key);control.add(option);}
+  option.textContent=label+'（'+rows.filter(p=>key==='all'||all.get(p).includes(key)).length+'）';
+ }
+ return p=>control.value==='all'||all.get(p)?.includes(control.value);
+}
+function watchNote(row){
+ const list=projectWatch(row);
+ if(!list.length)return '';
+ return '<span class="minor" style="color:#925316;font-weight:500">'+list.map(k=>watchLabels[k]).join(' · ')+'</span>';
+}
+async function openTrash(){
+ const modal=document.createElement('dialog');
+ modal.setAttribute('aria-label','SI 和项目回收站');
+ modal.style.cssText='margin:auto;inset:0;width:min(540px,94vw);height:fit-content;max-height:80vh;overflow:auto;padding:22px;border:1px solid #d6e1de;border-radius:15px;background:white;color:#20302a';
+ modal.innerHTML='<button type="button" class="outline" style="float:right">关闭</button><h2>回收站</h2><p class="minor">仅显示启用后删除的 SI 和项目。恢复后保留原归档状态。</p><p role="status">正在读取…</p><div></div>';
+ document.body.append(modal);
+ modal.addEventListener('close',()=>modal.remove(),{once:true});
+ modal.querySelector('button').onclick=()=>modal.close();
+ modal.showModal();
+ const output=modal.querySelector('[role=status]'),list=modal.querySelector('div');
+ try{
+  const {items}=await request('/api/record-trash');
+  output.textContent=items.length?'共 '+items.length+' 条':'回收站为空。';
+  for(const item of items){
+   const line=document.createElement('div');
+   line.style.cssText='padding:12px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #e2e8e5';
+   const name=document.createElement('div');
+   name.style.cssText='white-space:pre-line;overflow-wrap:anywhere';
+   name.textContent=(item.kind==='si'?'SI':'项目')+' · '+item.name+(item.si?' / '+item.si:'')+'\n删除于 '+new Date(item.deleted_at).toLocaleString('zh-CN');
+   const restore=document.createElement('button');
+   restore.className='outline';restore.type='button';restore.textContent='恢复';
+   restore.onclick=async()=>{
+    if(!confirm('确认恢复「'+item.name+'」？'))return;
+    restore.disabled=true;
+    try{
+     const saved=await request('/api/record-trash',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:item.kind,id:item.id,revision:item.revision})});
+     line.remove();
+     output.textContent='已恢复「'+item.name+'」。';
+     if(!await afterMutation('已恢复记录',saved))output.textContent+='请刷新看板。';
+    }catch(error){output.textContent=error.message;restore.disabled=false;}
+   };
+   line.append(name,restore);list.append(line);
+  }
+ }catch(error){output.textContent=error.message;}
+}
 function qualityGroups(rows) {
   const counts = new Map();
   const key = p => JSON.stringify([fold((p.name||'').trim()),p.siId||fold((p.si||'').trim())]);
@@ -1261,6 +1337,18 @@ function initApp() {
   qualityLabel.textContent='资料核对 ';
   qualityLabel.style.cssText='font-size:13px;white-space:nowrap';
   qualityLabel.append(quality);
+  const watch=quality.cloneNode(false);
+  watch.id='watch-filter';watch.setAttribute('aria-label','跟进提醒');
+  watch.addEventListener('change',()=>refreshFilters('project'));
+  const wrap=document.createElement('div');
+  wrap.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 20px 2px;font-size:13px';
+  const label=document.createElement('label');
+  label.append('跟进提醒 ',watch);
+  const trash=document.createElement('button');
+  trash.type='button';trash.className='quiet';trash.id='board-trash';trash.textContent='回收站';trash.hidden=true;trash.style.marginLeft='auto';
+  trash.addEventListener('click',openTrash);
+  wrap.append(label,trash);
+  document.querySelector('.project-archive-filter').after(wrap);
   element('project-search').closest('label').before(qualityLabel);
   quality.addEventListener('change',()=>refreshFilters('project'));
   details.addEventListener('click',viewPriorFollowups);
