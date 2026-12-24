@@ -1,5 +1,5 @@
 import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261220-tasks';
-import { setupAccueil } from './home.js?v=20261224-desk';
+import { setupAccueil } from './home.js?v=20261224-stage-count';
 await ready();
 const projectStages = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', '丢单', '搁置', '其他'];
 const projectWinLabel = value => value === '是' ? '已赢单' : '未赢单';
@@ -1316,8 +1316,7 @@ function homeInsights(b,today){
  const projects=b.project.rows.filter(isTracked);
  const pipeline=['P0','P1','P2','P3','P4'].map(stage=>{
   const rows=projects.filter(p=>p.stage===stage);
-  const valid=rows.filter(p=>/^\d+$/.test(String(p.units??'').trim()));
-  return {stage,count:rows.length,volume:valid.reduce((n,p)=>n+Number(p.units),0),missing:rows.length-valid.length};
+  return {stage,count:rows.length};
  });
  const visits=b.si.rows.map(row=>({row,...visitRank(row,today)})).filter(v=>v.rank>0).sort((a,b)=>b.rank-a.rank).slice(0,3);
  const warnings=Object.entries(watchLabels).map(([key,label])=>({key,label,count:projects.filter(p=>projectWatch(p,today).includes(key)).length}));
