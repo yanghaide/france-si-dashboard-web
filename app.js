@@ -1487,7 +1487,7 @@ function setupMeetingBoard(){
  .project-quick{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 20px;font-size:13px}
  .project-quick select{padding:7px 9px}
  </style><div class="meeting-bar"><h2>会议记录 <span id="meeting-count" class="result-total"></span></h2><button class="primary" id="meeting-add" disabled>＋ 新增会议</button></div>
- <div class="meeting-tools"><input id="meeting-search" type="search" placeholder="搜索客户、会议内容或日期，多个关键词用空格分隔" aria-label="会议关键词搜索"><select id="meeting-type" aria-label="会议类别"><option value="">全部会议</option><option value="si">已关联 SI</option><option value="other">其他客户交流</option><option value="team">内部会议</option><option value="training">培训 / Webinar</option></select><select id="meeting-si" aria-label="筛选会议客户"></select><button class="quiet" id="meeting-clear">清除筛选</button></div><div id="meeting-results"></div>`;
+ <div class="meeting-tools"><input id="meeting-search" type="search" placeholder="搜索客户、会议内容或日期，多个关键词用空格分隔" aria-label="会议关键词搜索"><select id="meeting-type" aria-label="会议类别"><option value="">全部客户会议</option><option value="si">已关联 SI</option><option value="other">其他客户交流</option></select><select id="meeting-si" aria-label="筛选会议客户"></select><button class="quiet" id="meeting-clear">清除筛选</button></div><div id="meeting-results"></div>`;
  element('meeting-search').oninput=()=>{clearMinute();renderMeetings()};
  element('meeting-type').onchange=()=>{clearMinute();element('meeting-si').value='';renderMeetings()};
  element('meeting-si').onchange=()=>{clearMinute();renderMeetings()};
@@ -1496,15 +1496,16 @@ function setupMeetingBoard(){
 }
 function meetingClients(rows){
  const groups=new Map();
- for(const {name,m} of state.data?.notionMeetings||[]){
+ for(const {name,m,id,revision} of state.data?.notionMeetings||[]){
+  if(!revision||typeof name!=='string')continue;
   const key=fold(name.trim());
   if(!groups.has(key))groups.set(key,{name,id:'notion:'+key,notionOnly:true,meetings:[]});
-  groups.get(key).meetings.push(m);
+  groups.get(key).meetings.push({...m,sourceId:id,revision,customer:name});
  }
  return [...rows,...groups.values()];
 }
 function meetingCategory(row){
- return !row.notionOnly?'si':row.name==='内部会议'?'team':row.name==='培训 / Webinar'?'training':'other';
+ return row.notionOnly?'other':'si';
 }
 function renderMeetings(){
  const clients=meetingClients(boards.si.rows);
@@ -1527,7 +1528,7 @@ function renderMeetings(){
  element('meeting-total').textContent=all.length;
  element('meeting-count').textContent=list.length+' 条';
  const box=element('meeting-results');
- box.innerHTML=list.map(({row,m,links},i)=>'<article class="meeting-row"><div class="meeting-head"><div class="meeting-actions"><time>'+esc(m.date||'日期待补')+'</time>'+(row.notionOnly?'<b>'+esc(row.name)+'</b>':'<button class="quiet" data-client="'+i+'">'+esc(row.name)+' ↗</button>')+'</div><div class="meeting-actions">'+(m.url?sourceLink({url:m.url,label:/notion\.(com|so|site)/i.test(m.url)?'查看 Notion ↗':'会议原文 ↗'}):'')+(row.notionOnly?'':'<button class="outline" data-modify="'+i+'">编辑</button><button class="quiet" data-drop="'+i+'">删除</button>')+'</div></div><p>'+esc(m.text||'暂无摘要')+'</p><div class="meeting-actions">'+links.map(l=>openLink(l.kind,l.row)).join(' ')+(pageOf(m)?'<button class="quiet" data-locate="'+i+'">会议链接</button>'+(canDeleteRecords?'<button class="quiet" data-relate="'+i+'">管理关联</button>':''):'')+'</div></article>').join('')||'<p>没有符合条件的会议记录。</p>';
+ box.innerHTML=list.map(({row,m,links},i)=>'<article class="meeting-row"><div class="meeting-head"><div class="meeting-actions"><time>'+esc(m.date||'日期待补')+'</time>'+(row.notionOnly?'<b>'+esc(row.name)+'</b>':'<button class="quiet" data-client="'+i+'">'+esc(row.name)+' ↗</button>')+'</div><div class="meeting-actions">'+(m.url?sourceLink({url:m.url,label:/notion\.(com|so|site)/i.test(m.url)?'查看 Notion ↗':'会议原文 ↗'}):'')+(row.notionOnly&&!canDeleteRecords?'':'<button class="outline" data-modify="'+i+'">编辑</button><button class="quiet" data-drop="'+i+'">删除</button>')+'</div></div><p>'+esc(m.text||'暂无摘要')+'</p><div class="meeting-actions">'+links.map(l=>openLink(l.kind,l.row)).join(' ')+(pageOf(m)?'<button class="quiet" data-locate="'+i+'">会议链接</button>'+(canDeleteRecords?'<button class="quiet" data-relate="'+i+'">管理关联</button>':''):'')+'</div></article>').join('')||'<p>没有符合条件的会议记录。</p>';
  box.onclick=e=>{
   const button=e.target.closest('button');if(!button)return;
   const d=button.dataset, item=list[Number(d.client??d.modify??d.drop??d.locate??d.relate)];if(!item)return;
@@ -1537,8 +1538,30 @@ function renderMeetings(){
   else meetingEdit(item.row,item.index,d.drop!==undefined);
  };
 }
+function standaloneMeeting(m,remove){
+ const dlg=document.createElement('dialog');dlg.id='meeting-modal';
+ dlg.innerHTML='<form><h2>'+(remove?'删除这条客户会议？':'编辑客户会议')+'</h2><label>客户名称<input required maxlength="180" name="customer"></label><label>会议日期<input required name="date" placeholder="YYYY-MM-DD"></label><label>会议内容<textarea name="summary" maxlength="8000"></textarea></label><small>'+(remove?'仅从看板移除，保留 Notion 原文。':'修改只保存到看板，保留原 Notion 链接。')+'</small><p role="alert"></p><div class="meeting-actions"><button type="button" class="outline">取消</button><button type="submit" class="'+(remove?'danger':'primary')+'">'+(remove?'确认删除':'保存')+'</button></div></form>';
+ document.body.append(dlg);dlg.onclose=()=>dlg.remove();
+ const f=dlg.querySelector('form'),e=f.elements;
+ e.customer.value=m.customer;e.date.value=m.date;e.summary.value=m.text||'';
+ if(remove)for(const input of f.querySelectorAll('input,textarea'))input.readOnly=true;
+ f.querySelector('button').onclick=()=>dlg.close();
+ let busy=false;dlg.oncancel=ev=>{if(busy)ev.preventDefault()};
+ f.onsubmit=async ev=>{
+  ev.preventDefault();if(busy)return;
+  busy=true;for(const b of f.querySelectorAll('button'))b.disabled=true;
+  try{
+   await request('/api/customer-meeting',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:remove?'remove':'save',page:m.sourceId,revision:m.revision,name:e.customer.value.trim(),date:e.date.value.trim(),text:e.summary.value.trim()})});
+   if(remove)clearMinute();
+   dlg.close();await afterMutation(remove?'已从看板移除会议':'已保存客户会议',{});
+  }catch(err){f.querySelector('p').textContent=err.message}
+  finally{busy=false;for(const b of f.querySelectorAll('button'))b.disabled=false}
+ };
+ dlg.showModal();
+}
 function meetingEdit(row,index=null,remove=false){
  const original=row?.meetings?.[index]||{};
+ if(row?.notionOnly&&index!==null)return standaloneMeeting(original,remove);
  const dlg=document.createElement('dialog');dlg.id='meeting-modal';
  dlg.innerHTML='<form><h2>'+(remove?'删除这条会议记录？':index===null?'新增会议':'编辑会议')+'</h2><label>SI 客户<select required name="customer"></select></label><label>会议日期<input name="date" placeholder="YYYY-MM-DD"></label><label>会议内容<textarea name="summary" maxlength="8000"></textarea></label><label>Notion 或会议链接<input name="url" type="url"></label><p role="alert"></p><div class="meeting-actions"><button type="button" class="outline">取消</button><button type="submit" class="'+(remove?'danger':'primary')+'">'+(remove?'确认删除':'保存')+'</button></div></form>';
  document.body.append(dlg);dlg.onclose=()=>dlg.remove();
