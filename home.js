@@ -1,5 +1,5 @@
 import {personalTasks} from './auth.js?v=20261220-tasks';
-export function setupAccueil(host, visit, detail, writeTodos){
+export function setupAccueil(host, visit, detail, writeTodos,insights){
  const root=host.attachShadow({mode:'open'});
  const activityKinds = { all: '全部', si: 'SI', project: '项目', consultation: '咨询' };
  root.innerHTML=`<style>
@@ -76,6 +76,7 @@ export function setupAccueil(host, visit, detail, writeTodos){
  [role=status]:empty{display:none}
  :focus-visible{outline:2px solid #2264cd;outline-offset:2px}
  @media(max-width:440px){.taskRow{gap:6px}.remove{padding-inline:5px}.taskActions{gap:3px}dialog{padding:17px}}
+ .desk{display:grid;grid-template-columns:1fr 1.15fr 1.2fr;gap:14px;margin-top:16px}.desk>div{min-width:0;padding:16px 18px;border:1px solid #dde8ee;border-radius:17px;background:white}.desk h2{font-size:16px;margin-bottom:8px}.desk small{display:block;font-size:12px;color:#527086;line-height:1.55}.desk button{display:block;width:100%;border-radius:7px;padding:6px 0;font-size:14px;overflow-wrap:anywhere}.desk button:hover{background:#edf8f5}.desk .step{display:grid;grid-template-columns:55px 1fr auto;align-items:center;gap:8px}.desk .bar{height:7px;border-radius:5px;background:#ebf1f5;overflow:hidden}.desk .bar span{display:block;background:#098675;height:100%;border-radius:5px}.desk b{font-size:14px}.desk .wide{border-top:1px solid #e2eaf0;margin-top:6px;color:#156955;font-weight:600}.desk .num{font-size:22px;color:#126857;font-variant-numeric:tabular-nums}@media(max-width:990px){.desk{grid-template-columns:1fr 1fr}.desk>div:last-child{grid-column:1/-1}}@media(max-width:620px){.desk{grid-template-columns:1fr;gap:9px}.desk>div{padding:14px}}
  </style>
  <aside><svg viewBox="0 0 1000 250" preserveAspectRatio="none" aria-hidden="true">
 <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#8fc9ff"/><stop offset=".6" stop-color="#fff0d7"/></linearGradient><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#92d8f0"/><stop offset="1" stop-color="#438aca"/></linearGradient><linearGradient id="fade"><stop stop-color="#e7f4ff"/><stop offset=".26" stop-color="#e7f4ff" stop-opacity=".97"/><stop offset=".68" stop-color="#e7f4ff" stop-opacity="0"/></linearGradient></defs>
@@ -88,7 +89,7 @@ export function setupAccueil(host, visit, detail, writeTodos){
 <path fill="#174f7c" d="M1000 153L972 166 940 170 906 201 872 211 808 229 778 250H1000Z"/>
 <path fill="#fff" d="M646 185V119L615 185ZM651 135V185H671Z"/><path fill="#203e60" d="M610 189H678L667 197H625Z"/><path stroke="#305679" stroke-width="2" fill="none" d="M545 53q9 0 13 6 5-8 14-8m32 29q6 0 9 4 4-5 10-6"/>
 <path fill="url(#fade)" d="M0 0H1000V250H0Z"/></svg><small id="today"></small><h1>法国 SI 工作台</h1><div class="row"><div class="city"><small>北京</small><time></time></div><div class="city"><small>巴黎</small><time></time></div></div></aside>
- <div class="grid"></div>
+ <div class="grid"></div><section class="desk" aria-label="工作重点"></section>
  <div class="panels"><article><header><h2>待办</h2><div class="taskActions"><button>查看全部</button><button id="taskAdd">＋ 新增待办</button></div></header><p role="status" id="taskError"></p><div id="todo"></div></article><article><header><h2 id="newsHeading">最近动态</h2><button>查看全部</button></header><div id="news-filters" class="taskTabs activity-tabs" role="group" aria-label="动态类型">${Object.entries(activityKinds).map(([kind, label]) => '<button type="button" data-kind="' + kind + '" aria-pressed="' + (kind === 'all') + '">' + label + '</button>').join('')}</div><div id="news" class="panelScroll" role="region" aria-labelledby="newsHeading"></div></article></div>
  <footer><b>常用工具</b><button>Upsell 跟进</button><button>KPI 看板</button><a href="./service-devis/">Devis 报价</a><a target="_blank" rel="noopener" href="https://yealinkfr.pages.dev/">法国资源中心</a><a target="_blank" rel="noopener" href="https://support.yealink.com/">技术支持</a></footer>
  <dialog aria-labelledby="listCaption"><header><h2 id="listCaption"></h2><button>关闭</button></header><p id="listError" role="status"></p><div></div></dialog>
@@ -332,6 +333,38 @@ export function setupAccueil(host, visit, detail, writeTodos){
  window.addEventListener('focus',sync);setInterval(()=>{if(!document.hidden&&!host.hidden)sync()},60000);sync();
  draw(q('#todo'),0);draw(q('#news'),1);
  return render;
+ function workbench(boards,today){
+ if(!insights)return;
+ const {pipeline,visits,goals,warnings,jump}=insights(boards,today);
+ const desk=q('.desk');desk.replaceChildren();
+ const add=(box,tag,text,cls)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;box.append(el);return el};
+ const panel=title=>{const p=add(desk,'div');add(p,'h2',title);return p};
+ const link=(p,text,fn,cls)=>{const b=add(p,'button',text,cls);b.type='button';b.onclick=()=>fn(b);return b};
+ const tasks=lists[0].filter(t=>!t.item.done&&t.item.date);
+ const due=tasks.filter(t=>t.item.date===today).length,late=tasks.filter(t=>t.item.date<today).length;
+ const left=panel('今日行动');
+ link(left,'今天 '+due+' 项 · 逾期 '+late+' 项',()=>more(0),'num');
+ const alerts=warnings.filter(w=>w.count);
+ for(const w of alerts.slice(0,4))link(left,w.label+' · '+w.count+' 个项目',()=>jump(w.key));
+ if(!alerts.length)add(left,'small','当前没有项目提醒');
+ const ready=goals.filter(g=>g.target>0);
+ link(left,'KPI 达标 '+ready.filter(g=>g.completed>=g.target).length+' / '+ready.length+'  →',()=>visit('kpi'),'wide');
+ const mid=panel('在跟项目 · Video');
+ const max=Math.max(1,...pipeline.map(g=>g.volume));
+ for(const g of pipeline){
+ const b=link(mid,g.stage+' · '+g.count,()=>jump('stage:'+g.stage),'step');
+ const bar=add(b,'span',null,'bar');add(bar,'span').style.width=(100*g.volume/max)+'%';
+ add(b,'b',g.volume+' V');
+ }
+ const missing=pipeline.reduce((n,g)=>n+g.missing,0);
+ add(mid,'small','按阶段显示项目数和台数，排除终止、搁置、丢单。'+(missing?missing+' 个项目台数待核实，未计入合计。':''));
+ const right=panel('优先拜访');
+ for(const v of visits){
+ const b=link(right,v.row.name,el=>detail('si',v.row,el));
+ add(b,'small',v.reason);
+ }
+ link(right,'查看拜访排序 →',()=>jump('visit'),'wide');
+ }
  function render(boards,today){
  source=boards;
  day=today;lists=[[],[]];let counts=[];
@@ -343,6 +376,7 @@ export function setupAccueil(host, visit, detail, writeTodos){
  }}
  for(const row of personal)lists[0].push({row,item:{text:row.title,date:row.due_on,done:row.done}});
  lists[0].sort((a,b)=>(a.item.date||'9999').localeCompare(b.item.date||'9999'));lists[1].sort((a,b)=>b.item.date.localeCompare(a.item.date));
+ workbench(boards,today);
  counts.push(lists[0].filter(t=>!t.item.done).length);root.querySelectorAll('strong').forEach((e,i)=>e.textContent=counts[i]);draw(q('#todo'),0);draw(q('#news'),1);if(dlg.open)draw(q('dialog div'),active,true);
  };
 }
