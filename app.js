@@ -905,9 +905,24 @@ function setButtonBusy(button, busy, label = '保存中…') {
   button.setAttribute('aria-busy', String(busy));
 }
 
+let confirmedSnapshot;
+async function readBoardSnapshot() {
+  const key = boardCacheKey();
+  const prior = key && confirmedSnapshot?.key === key ? confirmedSnapshot : null;
+  const reply = await request('/api/board?compact=1&previous=' + (prior?.version || ''));
+  if (!reply.board && !reply.unchanged) return reply;
+  if (reply.unchanged && (!prior || reply.version !== prior.version)) return request('/api/board');
+  const raw = reply.unchanged ? prior.raw : reply.board;
+  if (key && boardCacheKey() === key) confirmedSnapshot = { key, raw, version:reply.version };
+  const data = structuredClone(raw);
+  const clients = new Map(data.clients.map(c=>[c.id,Object.assign(c,{projects:[],archivedProjects:[],consultations:[]})]));
+  for(const p of data.projects) clients.get(p.siId)?.[p.archived?'archivedProjects':'projects'].push(p);
+  for(const c of data.consultations || []) clients.get(c.siId)?.consultations.push(c);
+  return data;
+}
 async function loadBoard() {
   const serial = ++state.loadSerial, version = state.dataVersion;
-  const data = await request('/api/board');
+  const data = await readBoardSnapshot();
   if (state.pendingWrites || serial !== state.loadSerial || version !== state.dataVersion) return false;
   data.changeVersions = state.data?.changeVersions || {};
   applyBoardData(data);
