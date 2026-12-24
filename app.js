@@ -828,7 +828,7 @@ function renderBoard(kind) {
   const check=project?projectQualityFilter(info):null;
   const watch=project?watchFilter(info):null;
   if(project){
-    element('video-compare').hidden=element('board-trash').hidden=element('board-log').hidden=!canDeleteRecords;
+    element('board-trash').hidden=element('board-log').hidden=!canDeleteRecords;
     if(!info.archived && element('watch-filter').value!=='all')element('project-reset').hidden=false;
   }
   if(project && element('project-quality').value)element('project-reset').hidden=false;
@@ -1332,65 +1332,6 @@ function homeInsights(b,today){
  }
  return {visits,pipeline,warnings,jump,goals:state.data?.kpi?.goals||[]};
 }
-function compareVideo(text,rows){
- const raw=text.trimEnd().split(/\r?\n/).filter(s=>s.trim());
- if(raw.length<2||raw.length>501)throw Error('请带表头粘贴 1 至 500 行 YCRM 数据。');
- const header=raw.shift().split('\t').map(s=>s.replace(/[\s（）()]/g,'').toLowerCase());
- const col=re=>{const indices=header.flatMap((x,i)=>re.test(x)?[i]:[]);if(indices.length>1)throw Error('表头重复，请检查列。');return indices[0]??-1};
- const num=col(/^(项目编号|项目报备号|报备号)$/),video=col(/^video需求台数(crm)?$/),si=col(/^(客户名称si|si|si\/reseller)$/),eu=col(/^(客户名称eu\/甲方|终端客户|公司名称eu|eu)$/);
- if(num<0||video<0)throw Error('请复制含“项目编号”和“Video需求台数”的列。项目需求总数不参与核对。');
- const lines=raw.map(line=>line.split('\t').map(x=>x.trim()));
- const clean=s=>(s||'').trim().toLowerCase();
- const groups=new Map();
- for(const row of rows){
-  const number=clean((row.extra||[]).find(e=>e.label==='项目报备号')?.value);
-  if(number)groups.set(number,[...(groups.get(number)||[]),row]);
- }
- const seen=new Map();for(const line of lines){const n=clean(line[num]);seen.set(n,(seen.get(n)||0)+1);}
- return lines.map(line=>{
-  const number=clean(line[num]),units=line[video],match=groups.get(number)||[],row=match[0];
-  const reason=line.length!==header.length?'列数不一致':!/^[a-z0-9]{18}$/.test(number)?'编号不完整':seen.get(number)>1||match.length>1?'重复编号':!row?'没有正式编号匹配':!/^\d{1,7}$/.test(units)?'台数无效':
-   (si>=0&&clean(line[si])!==clean(row.si))||(eu>=0&&clean(line[eu])!==clean(row.name))?'客户名称待核对':String(row.units??'')===String(Number(units))?'一致':'可更新';
-  return {number,row,units:reason==='可更新'?String(Number(units)):units,reason};
- });
-}
-function openVideoCompare(){
- const modal=document.createElement('dialog');
- modal.style.cssText='margin:auto;inset:0;width:min(740px,94vw);height:fit-content;max-height:87vh;overflow:auto;padding:22px;border:1px solid #d6e1de;border-radius:16px;background:white;color:#20302a';
- modal.setAttribute('aria-label','YCRM 台数核对');
- modal.innerHTML='<button class="outline" style="float:right">关闭</button><h2>YCRM 台数核对</h2><p class="minor">从 YCRM 或 Excel 连同表头复制项目编号、Video需求台数两列。编号请保留原始文本。可附 SI 和 EU。含归档项目，每条单独确认。</p><textarea aria-label="YCRM 表格" placeholder="粘贴以制表符分隔的表格" style="width:100%;min-height:98px;padding:10px"></textarea><button class="primary">核对差异</button><p role="status"></p><div></div>';
- document.body.append(modal);modal.addEventListener('close',()=>modal.remove(),{once:true});modal.showModal();
- const [close,compare]=modal.querySelectorAll('button'),source=modal.querySelector('textarea'),out=modal.querySelector('[role=status]'),list=modal.querySelector('div');
- close.onclick=()=>modal.close();
- source.oninput=()=>{list.replaceChildren();out.textContent='';};
- compare.onclick=async()=>{
-  compare.disabled=true;source.readOnly=true;list.replaceChildren();
-  try{
-   if(!await ensureArchiveLoaded())throw Error('归档尚未加载，请重试。');
-   const results=compareVideo(source.value,boards.project.rows);
-   out.textContent='共 '+results.length+' 条 · 一致 '+results.filter(r=>r.reason==='一致').length+' 条 · 可更新 '+results.filter(r=>r.reason==='可更新').length+' 条';
-   for(const {row,number,units,reason} of results){
-    if(reason==='一致')continue;
-    const line=document.createElement('div');line.style.cssText='padding:11px 0;border-top:1px solid #dce6e1;overflow-wrap:anywhere';
-    const desc=[row?.archived?'归档':'',row?.name,row?.si,number,reason==='可更新'?(row.units||'空')+' → '+units+' V':reason].filter(Boolean).join(' · ');
-    line.textContent=desc+' ';
-    if(reason==='可更新'){
-     const btn=document.createElement('button');btn.textContent='更新台数';btn.className='outline';line.append(btn);
-     btn.onclick=async()=>{
-      if(!confirm('仅更新以下项目的 Video 需求台数？\n'+desc))return;
-      btn.disabled=true;
-      try{
-       const saved=await request('/api/check-video',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:row.id,number,units,revision:row.revision})});
-       line.textContent=desc+' · 已更新';out.textContent='已保存，请重新核对以刷新统计。';
-       await afterMutation('已更新 Video 需求台数',saved);
-      }catch(e){out.textContent=e.message;btn.disabled=false;}
-     };
-    }
-    list.append(line);
-   }
-  }catch(e){out.textContent=e.message;}finally{compare.disabled=false;source.readOnly=false;}
- };
-}
 
 async function openBoardLog(){
  const modal=document.createElement('dialog');
@@ -1496,8 +1437,7 @@ function initApp() {
   trash.type='button';trash.className='quiet';trash.id='board-trash';trash.textContent='回收站';trash.hidden=true;trash.style.marginLeft='auto';
   trash.addEventListener('click',openTrash);
   const logs=trash.cloneNode(false);logs.id='board-log';logs.textContent='操作日志';logs.style.marginLeft='0';logs.addEventListener('click',openBoardLog);
-  const compareButton=logs.cloneNode(false);compareButton.id='video-compare';compareButton.textContent='YCRM 核对';compareButton.addEventListener('click',openVideoCompare);
-  wrap.append(label,compareButton,trash,logs);
+  wrap.append(label,trash,logs);
   document.querySelector('.project-archive-filter').after(wrap);
   element('project-search').closest('label').before(qualityLabel);
   quality.addEventListener('change',()=>refreshFilters('project'));
