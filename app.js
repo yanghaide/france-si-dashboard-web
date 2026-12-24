@@ -190,21 +190,25 @@ function summarizeKpis(definitions, contributions, boardData) {
   return { period: kpiPeriod, goals, contributions: entries };
 }
 
-function rebuildBoard(data, removedSi = new Map()) {
+function resolveSiRelations(data, removedSi = new Map()) {
   const clients = new Map(data.clients.map(row => [row.id, { ...row, projects: [], archivedProjects: [], consultations: [] }]));
   const projects = data.projects.map(row => {
     const linked = clients.get(row.siId);
-    const project = { ...row, siId: linked?.id || '', si: linked?.name || removedSi.get(row.siId) || row.si || '' };
+    const project = { ...row, sales: linked ? (linked.sales ?? '') : (row.sales ?? ''), siId: linked?.id || '', si: linked?.name || removedSi.get(row.siId) || row.si || '' };
     if (linked) (project.archived ? linked.archivedProjects : linked.projects).push(project);
     return project;
   });
   const consultations = (data.consultations || []).map(row => {
     const linked = clients.get(row.siId);
-    const consultation = { ...row, siId: linked?.id || '', si: linked?.name || removedSi.get(row.siId) || row.si || '' };
+    const consultation = { ...row, sales: linked ? (linked.sales ?? '') : (row.sales ?? ''), siId: linked?.id || '', si: linked?.name || removedSi.get(row.siId) || row.si || '' };
     linked?.consultations.push(consultation);
     return consultation;
   });
-  const result = { ...data, clients: [...clients.values()], projects, consultations };
+  return { ...data, clients: [...clients.values()], projects, consultations };
+}
+
+function rebuildBoard(data, removedSi = new Map()) {
+  const result = resolveSiRelations(data, removedSi);
   if (data.kpi) result.kpi = summarizeKpis(data.kpi.goals, data.kpi.contributions, result);
   return result;
 }
@@ -991,6 +995,7 @@ async function loadBoard() {
 }
 
 function applyBoardData(data, fromCache=false) {
+  data = resolveSiRelations(data);
   if(!fromCache){
     try{const key=boardCacheKey();if(key)sessionStorage.setItem(key,JSON.stringify({savedAt:Date.now(),data}));}catch{}
   }
@@ -2392,7 +2397,21 @@ function updateConditions(syncSales = false) {
   name.disabled = Boolean(related);
   name.closest('label').hidden = Boolean(related);
   if (related) name.value = related.name;
-  if (syncSales) form.elements.namedItem('sales').value = related?.sales || '';
+  const salesField = form.elements.namedItem('sales');
+  if (salesField) {
+    if (related || syncSales) salesField.value = related?.sales ?? '';
+    salesField.readOnly = Boolean(related);
+    salesField.title = related ? '跟随关联 SI，在 SI 档案中修改销售' : '';
+    let hint = salesField.closest('label')?.querySelector('[data-sales-hint]');
+    if (related && !hint) {
+      hint = document.createElement('small');
+      hint.dataset.salesHint = '1';
+      hint.className = 'minor';
+      hint.textContent = '销售跟随关联 SI，请在 SI 档案中修改';
+      salesField.after(hint);
+    }
+    if (hint) hint.hidden = !related;
+  }
 }
 
 function openEditor(kind, row, options = {}) {
