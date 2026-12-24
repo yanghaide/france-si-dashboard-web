@@ -77,6 +77,7 @@ export function setupAccueil(host, visit, detail, writeTodos,insights){
  :focus-visible{outline:2px solid #2264cd;outline-offset:2px}
  @media(max-width:440px){.taskRow{gap:6px}.remove{padding-inline:5px}.taskActions{gap:3px}dialog{padding:17px}}
  .desk{display:grid;grid-template-columns:1fr 1.15fr 1.2fr;gap:14px;margin-top:16px}.desk>div{min-width:0;padding:16px 18px;border:1px solid #dde8ee;border-radius:17px;background:white}.desk h2{font-size:16px;margin-bottom:8px}.desk small{display:block;font-size:12px;color:#527086;line-height:1.55}.desk button{display:block;width:100%;border-radius:7px;padding:6px 0;font-size:14px;overflow-wrap:anywhere}.desk button:hover{background:#edf8f5}.desk .step{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:8px}.desk .bar{height:7px;border-radius:5px;background:#ebf1f5;overflow:hidden}.desk .bar span{display:block;background:#098675;height:100%;border-radius:5px}.desk b{font-size:14px}.desk .wide{border-top:1px solid #e2eaf0;margin-top:6px;color:#156955;font-weight:600}.desk .num{font-size:22px;color:#126857;font-variant-numeric:tabular-nums}@media(max-width:990px){.desk{grid-template-columns:1fr 1fr}.desk>div:last-child{grid-column:1/-1}}@media(max-width:620px){.desk{grid-template-columns:1fr;gap:9px}.desk>div{padding:14px}}
+ .desk .sizeLine,.meetingTitle{display:flex;justify-content:space-between;align-items:center;gap:8px}.desk .sizeLine{padding:10px 8px;margin:5px 0;background:#f1f8f6;color:#146953}.desk .sizeLine:hover{background:#dff1eb}.desk .pending{background:none;color:#63758a;font-size:13px}.desk .meetingItem{display:block;padding:6px 0;width:100%;border-bottom:1px solid #ebeff2}.meetingTitle b,.meetingSummary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.meetingTitle small{flex-shrink:0}.meetingList.expanded{max-height:410px;overflow:auto}.meetingList.expanded .meetingSummary{white-space:normal;overflow-wrap:anywhere}.meetingItem:hover b{color:#087755;text-decoration:underline}
  </style>
  <aside><svg viewBox="0 0 1000 250" preserveAspectRatio="none" aria-hidden="true">
 <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#8fc9ff"/><stop offset=".6" stop-color="#fff0d7"/></linearGradient><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#92d8f0"/><stop offset="1" stop-color="#438aca"/></linearGradient><linearGradient id="fade"><stop stop-color="#e7f4ff"/><stop offset=".26" stop-color="#e7f4ff" stop-opacity=".97"/><stop offset=".68" stop-color="#e7f4ff" stop-opacity="0"/></linearGradient></defs>
@@ -335,20 +336,18 @@ export function setupAccueil(host, visit, detail, writeTodos,insights){
  return render;
  function workbench(boards,today){
  if(!insights)return;
- const {pipeline,visits,goals,warnings,jump}=insights(boards,today);
+ const {pipeline,bands,meetings,jump}=insights(boards,today);
  const desk=q('.desk');desk.replaceChildren();
  const add=(box,tag,text,cls)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;box.append(el);return el};
  const panel=title=>{const p=add(desk,'div');add(p,'h2',title);return p};
  const link=(p,text,fn,cls)=>{const b=add(p,'button',text,cls);b.type='button';b.onclick=()=>fn(b);return b};
- const tasks=lists[0].filter(t=>!t.item.done&&t.item.date);
- const due=tasks.filter(t=>t.item.date===today).length,late=tasks.filter(t=>t.item.date<today).length;
- const left=panel('今日行动');
- link(left,'今天 '+due+' 项 · 逾期 '+late+' 项',()=>more(0),'num');
- const alerts=warnings.filter(w=>w.count);
- for(const w of alerts.slice(0,4))link(left,w.label+' · '+w.count+' 个项目',()=>jump(w.key));
- if(!alerts.length)add(left,'small','当前没有项目提醒');
- const ready=goals.filter(g=>g.target>0);
- link(left,'KPI 达标 '+ready.filter(g=>g.completed>=g.target).length+' / '+ready.length+'  →',()=>visit('kpi'),'wide');
+ const left=panel('在跟项目规模');
+ for(const band of bands){
+ if(band.key==='unknown'&&!band.count)continue;
+ const b=link(left,band.label,()=>jump('band:'+band.key),band.key==='unknown'?'sizeLine pending':'sizeLine');
+ add(b,'b',band.count+' 个');
+ }
+ add(left,'small','按单项目 Video 需求台数分组');
  const mid=panel('在跟项目阶段');
  const max=Math.max(1,...pipeline.map(g=>g.count));
  for(const g of pipeline){
@@ -357,12 +356,27 @@ export function setupAccueil(host, visit, detail, writeTodos,insights){
 
  }
  add(mid,'small','点击阶段查看项目，已排除终止、搁置和丢单。');
- const right=panel('优先拜访');
- for(const v of visits){
- const b=link(right,v.row.name,el=>detail('si',v.row,el));
- add(b,'small',v.reason);
+ const right=panel('会议记录');
+ const box=add(right,'div',null,'meetingList');
+ const drawMeetings=expanded=>{
+ box.replaceChildren();
+ for(const {row,m} of meetings.slice(0,expanded?meetings.length:3)){
+ const url=/^https?:\/\//i.test(m.url||'')?m.url:'';
+ const item=add(box,url?'a':'button',null,'meetingItem');
+ if(url){item.href=url;item.target='_blank';item.rel='noopener noreferrer';}
+ else{item.type='button';item.onclick=()=>detail('si',row,item);}
+ const heading=add(item,'span',null,'meetingTitle');
+ add(heading,'b',row.name);add(heading,'small',(m.date||'日期待补')+(url?' ↗':''));
+ add(item,'small',m.text||'查看会议记录','meetingSummary');
  }
- link(right,'查看拜访排序 →',()=>jump('visit'),'wide');
+ box.classList.toggle('expanded',expanded);
+ };
+ drawMeetings(false);
+ if(!meetings.length)add(right,'small','暂无会议记录');
+ if(meetings.length>3)link(right,'查看全部会议 →',btn=>{
+ const open=!box.classList.contains('expanded');drawMeetings(open);
+ btn.textContent=open?'收起会议':'查看全部会议 →';btn.setAttribute('aria-expanded',String(open));box.scrollTop=0;
+ },'wide');
  }
  function render(boards,today){
  source=boards;
