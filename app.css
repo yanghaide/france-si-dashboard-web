@@ -611,3 +611,14 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 12px; }
  .up-dialog{border-radius:14px}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* SI detail sections */
+[data-si-panel] > .block-heading {cursor:pointer;flex-wrap:wrap;gap:6px}
+[data-si-panel] > .block-heading h3 {flex:1 0 auto;max-width:100%}
+[data-si-panel] .si-fold {display:flex;align-items:center;gap:9px;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left}
+[data-si-panel] .si-fold:hover {color:var(--accent)}
+[data-si-panel] .si-fold::before {content:"";width:7px;height:7px;border:solid var(--accent);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 4px 3px}
+[data-si-panel] .si-fold[aria-expanded=false]::before {transform:rotate(-45deg);margin-bottom:0}
+[data-si-panel].si-folded {padding-block:9px}
+[data-si-panel].si-folded > .block-heading {margin-bottom:0}
+[data-si-panel] > [hidden] {display:none}
