@@ -1360,7 +1360,7 @@ function setupMeetingBoard(){
  .project-quick{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 20px;font-size:13px}
  .project-quick select{padding:7px 9px}
  </style><div class="meeting-bar"><h2>会议记录 <span id="meeting-count" class="result-total"></span></h2><button class="primary" id="meeting-add" disabled>＋ 新增会议</button></div>
- <div class="meeting-tools"><input id="meeting-search" type="search" placeholder="搜索客户或会议内容" aria-label="搜索客户或会议内容"><select id="meeting-si" aria-label="筛选会议客户"></select><button class="quiet" id="meeting-clear">清除筛选</button></div><div id="meeting-results"></div>`;
+ <div class="meeting-tools"><input id="meeting-search" type="search" placeholder="搜索客户、会议内容或日期，多个关键词用空格分隔" aria-label="会议关键词搜索"><select id="meeting-si" aria-label="筛选会议客户"></select><button class="quiet" id="meeting-clear">清除筛选</button></div><div id="meeting-results"></div>`;
  element('meeting-search').oninput=renderMeetings;
  element('meeting-si').onchange=renderMeetings;
  element('meeting-clear').onclick=()=>{element('meeting-si').value='';element('meeting-search').value='';renderMeetings()};
@@ -1372,8 +1372,12 @@ function renderMeetings(){
  const filter=element('meeting-si'),prev=filter.value;
  filter.replaceChildren(new Option('全部客户',''),...[...new Set(all.map(x=>x.row))].sort((a,b)=>a.name.localeCompare(b.name)).map(r=>new Option(r.name,r.id)));
  filter.value=prev;if(filter.selectedIndex<0)filter.selectedIndex=0;
- const query=fold(element('meeting-search').value.trim());
- const list=all.filter(({row,m})=>(!filter.value||row.id===filter.value)&&fold([row.name,m.text,m.date].join(' ')).includes(query));
+ const terms=fold(element('meeting-search').value.trim()).split(/\s+/).filter(Boolean);
+ const list=all.filter(({row,m})=>{
+  if(filter.value&&row.id!==filter.value)return false;
+  const content=fold([row.name,...(row.aliases||[]),m.text,m.date,m.url].join(' '));
+  return terms.every(term=>content.includes(term));
+ });
  element('meeting-add').disabled=!clients.length;
  element('meeting-total').textContent=all.length;
  element('meeting-count').textContent=list.length+' 条';
