@@ -76,7 +76,7 @@ export function setupAccueil(host, visit, detail, writeTodos,insights){
  [role=status]:empty{display:none}
  :focus-visible{outline:2px solid #2264cd;outline-offset:2px}
  @media(max-width:440px){.taskRow{gap:6px}.remove{padding-inline:5px}.taskActions{gap:3px}dialog{padding:17px}}
- .desk{display:grid;grid-template-columns:1fr 1.15fr 1.2fr;gap:14px;margin-top:16px}.desk>div{min-width:0;padding:16px 18px;border:1px solid #dde8ee;border-radius:17px;background:white}.desk h2{font-size:16px;margin-bottom:8px}.desk small{display:block;font-size:12px;color:#527086;line-height:1.55}.desk button{display:block;width:100%;border-radius:7px;padding:6px 0;font-size:14px;overflow-wrap:anywhere}.desk button:hover{background:#edf8f5}.desk .step{display:grid;grid-template-columns:55px 1fr auto;align-items:center;gap:8px}.desk .bar{height:7px;border-radius:5px;background:#ebf1f5;overflow:hidden}.desk .bar span{display:block;background:#098675;height:100%;border-radius:5px}.desk b{font-size:14px}.desk .wide{border-top:1px solid #e2eaf0;margin-top:6px;color:#156955;font-weight:600}.desk .num{font-size:22px;color:#126857;font-variant-numeric:tabular-nums}@media(max-width:990px){.desk{grid-template-columns:1fr 1fr}.desk>div:last-child{grid-column:1/-1}}@media(max-width:620px){.desk{grid-template-columns:1fr;gap:9px}.desk>div{padding:14px}}
+ .desk{display:grid;grid-template-columns:1fr 1.15fr 1.2fr;gap:14px;margin-top:16px}.desk>div{min-width:0;padding:16px 18px;border:1px solid #dde8ee;border-radius:17px;background:white}.desk h2{font-size:16px;margin-bottom:8px}.desk small{display:block;font-size:12px;color:#527086;line-height:1.55}.desk button{display:block;width:100%;border-radius:7px;padding:6px 0;font-size:14px;overflow-wrap:anywhere}.desk button:hover{background:#edf8f5}.desk .step{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:8px}.desk .bar{height:7px;border-radius:5px;background:#ebf1f5;overflow:hidden}.desk .bar span{display:block;background:#098675;height:100%;border-radius:5px}.desk b{font-size:14px}.desk .wide{border-top:1px solid #e2eaf0;margin-top:6px;color:#156955;font-weight:600}.desk .num{font-size:22px;color:#126857;font-variant-numeric:tabular-nums}@media(max-width:990px){.desk{grid-template-columns:1fr 1fr}.desk>div:last-child{grid-column:1/-1}}@media(max-width:620px){.desk{grid-template-columns:1fr;gap:9px}.desk>div{padding:14px}}
  </style>
  <aside><svg viewBox="0 0 1000 250" preserveAspectRatio="none" aria-hidden="true">
 <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#8fc9ff"/><stop offset=".6" stop-color="#fff0d7"/></linearGradient><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#92d8f0"/><stop offset="1" stop-color="#438aca"/></linearGradient><linearGradient id="fade"><stop stop-color="#e7f4ff"/><stop offset=".26" stop-color="#e7f4ff" stop-opacity=".97"/><stop offset=".68" stop-color="#e7f4ff" stop-opacity="0"/></linearGradient></defs>
@@ -349,15 +349,14 @@ export function setupAccueil(host, visit, detail, writeTodos,insights){
  if(!alerts.length)add(left,'small','当前没有项目提醒');
  const ready=goals.filter(g=>g.target>0);
  link(left,'KPI 达标 '+ready.filter(g=>g.completed>=g.target).length+' / '+ready.length+'  →',()=>visit('kpi'),'wide');
- const mid=panel('在跟项目 · Video');
- const max=Math.max(1,...pipeline.map(g=>g.volume));
+ const mid=panel('在跟项目阶段');
+ const max=Math.max(1,...pipeline.map(g=>g.count));
  for(const g of pipeline){
  const b=link(mid,g.stage+' · '+g.count,()=>jump('stage:'+g.stage),'step');
- const bar=add(b,'span',null,'bar');add(bar,'span').style.width=(100*g.volume/max)+'%';
- add(b,'b',g.volume+' V');
+ const bar=add(b,'span',null,'bar');add(bar,'span').style.width=(100*g.count/max)+'%';
+
  }
- const missing=pipeline.reduce((n,g)=>n+g.missing,0);
- add(mid,'small','按阶段显示项目数和台数，排除终止、搁置、丢单。'+(missing?missing+' 个项目台数待核实，未计入合计。':''));
+ add(mid,'small','点击阶段查看项目，已排除终止、搁置和丢单。');
  const right=panel('优先拜访');
  for(const v of visits){
  const b=link(right,v.row.name,el=>detail('si',v.row,el));
