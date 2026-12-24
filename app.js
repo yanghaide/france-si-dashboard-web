@@ -908,11 +908,26 @@ function setButtonBusy(button, busy, label = '保存中…') {
   button.setAttribute('aria-busy', String(busy));
 }
 
+let archiveRequested=false, archivePending=null, archiveViewToken=0;
+async function ensureArchiveLoaded(){
+  archiveRequested=true;
+  if(!boards.project.rows.some(r=>r.deferredArchive))return true;
+  if(!archivePending)archivePending=(async()=>{
+    syncStatus('正在读取归档详情…');
+    try{
+      await loadBoard();
+      if(boards.project.rows.some(r=>r.deferredArchive))throw new Error('同步未完成，请重新打开归档项目。');
+      return true;
+    }catch(error){flash(error.message);return false;}
+    finally{syncStatus('');archivePending=null;}
+  })();
+  return archivePending;
+}
 let confirmedSnapshot;
 async function readBoardSnapshot() {
   const key = boardCacheKey();
   const prior = key && confirmedSnapshot?.key === key ? confirmedSnapshot : null;
-  const reply = await request('/api/board?compact=1&previous=' + (prior?.version || ''));
+  const reply = await request('/api/board?compact=1&archive='+(archiveRequested?'full':'summary')+'&previous=' + (prior?.version || ''));
   if (!reply.board && !reply.unchanged) return reply;
   if (reply.unchanged && (!prior || reply.version !== prior.version)) return request('/api/board');
   const raw = reply.unchanged ? prior.raw : reply.board;
@@ -1128,6 +1143,9 @@ function findRecord(kind, id) {
 }
 
 function openDetails(kind, row, trigger, options = {}) {
+  if(kind==='project' && row?.deferredArchive){
+    ensureArchiveLoaded().then(ok=>{if(ok)openDetails(kind,findRecord(kind,row.id),trigger,options);});return;
+  }
   if (!row) return;
   if (!details.open) {
     state.trigger = trigger;
@@ -1298,8 +1316,12 @@ function initApp() {
   element('tab-projects').addEventListener('click', event => { event.preventDefault(); showWorkspace('project', true); });
   element('tab-kpi').addEventListener('click', event => { event.preventDefault(); showWorkspace('kpi', true); });
   element('tab-consultations').addEventListener('click', event => { event.preventDefault(); showWorkspace('consultation', true); });
-  document.querySelectorAll('[data-project-view]').forEach(button => button.addEventListener('click', () => {
-    boards.project.archived = button.dataset.projectView === 'archived';
+  document.querySelectorAll('[data-project-view]').forEach(button => button.addEventListener('click', async () => {
+    const token=++archiveViewToken;
+    const archived=button.dataset.projectView==='archived';
+    if(archived && !await ensureArchiveLoaded())return;
+    if(token!==archiveViewToken)return;
+    boards.project.archived = archived;
     refreshFilters('project');
   }));
   element('tab-home').addEventListener('click', event => {event.preventDefault(); showWorkspace('home',true);});
@@ -2194,6 +2216,9 @@ function updateConditions(syncSales = false) {
 }
 
 function openEditor(kind, row, options = {}) {
+  if(kind==='project' && row?.deferredArchive){
+    ensureArchiveLoaded().then(ok=>{if(ok){const current=findRecord(kind,row.id);if(current)openEditor(kind,current,options);}});return;
+  }
   editing = { kind, row, conversion: options.conversion, group: options.group, trigger: options.trigger, dirty: false, busy: false,
     detailScrollTop: details.open && state.active?.kind === kind && state.active?.id === row?.id ? details.scrollTop : undefined };
   element('editor-title').textContent = options.conversion ? '转为项目 · ' + options.conversion.name : (row ? '编辑 ' + row.name : '添加' + recordLabel(kind));
@@ -2287,6 +2312,7 @@ function handleRepeat(event) {
 }
 
 function mutate(kind, row, method, record) {
+  if(row?.deferredArchive)throw new Error('请先打开归档项目，加载完整资料后再修改。');
   return request('/api/records/' + kind + (row ? '/' + encodeURIComponent(row.id) : ''), {
     method, headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ revision: row?.revision ?? 0, record }),
@@ -2387,7 +2413,12 @@ async function saveFollowup(event) {
   cancel.disabled = fields.disabled = true;
   setButtonBusy(submit, true, remove ? '删除中…' : '保存中…');
   try {
-    const saved = await mutate(kind, row, 'PUT', record);
+    let saved = (kind==='si'||kind==='project') && row.revision>0 && !row.deferredArchive
+      ? await request('/api/note',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({kind,id:row.id,revision:row.revision,index,
+            previous:index===null?null:row[key][index],entry:remove?null:entries[index??entries.length-1]})})
+      : await mutate(kind, row, 'PUT', record);
+    if(saved.legacy)saved=await mutate(kind,row,'PUT',record);
     const message = remove ? '已删除这条跟进记录。' : '已保存跟进记录。';
     const refreshed = await afterMutation(message, saved);
     const current = findRecord(kind, row.id);
