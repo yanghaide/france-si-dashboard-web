@@ -1102,6 +1102,47 @@ const followupKey = kind => kind === 'si' ? 'updates' : 'followups';
 const fact = (label, value) => '<dt>' + esc(label) + '</dt><dd class="multiline">' + esc(value) + '</dd>';
 const recordLabel = kind => ({ si: 'SI', project: '项目', consultation: '方案咨询' })[kind];
 
+const siFoldState=new Map();
+function makeSiPanel(sectionNode,id){
+  const header=sectionNode.querySelector(':scope > .block-heading');
+  if(!header)return;
+  const title=header.querySelector('h3').textContent.replace(/（\d+）$/,'');
+  const key=id+'/'+title;
+  sectionNode.dataset.siPanel=title;
+  const heading=header.querySelector('h3');
+  const toggle=document.createElement('button');
+  toggle.type='button';toggle.className='si-fold';
+  toggle.append(...heading.childNodes);heading.append(toggle);
+  const body=document.createElement('div');
+  body.id='si-fold-'+encodeURIComponent(title);
+  toggle.setAttribute('aria-controls',body.id);
+  while(header.nextSibling)body.append(header.nextSibling);
+  sectionNode.append(body);
+  const setOpen=open=>{
+    body.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+    sectionNode.classList.toggle('si-folded',!open);
+  };
+  setOpen(siFoldState.get(key)??true);
+  toggle.onclick=()=>{const open=body.hidden;siFoldState.set(key,open);setOpen(open)};
+  header.addEventListener('click',event=>{
+    if(!event.target.closest('button,a,input,select'))toggle.click();
+  });
+  header.addEventListener('click',event=>{
+    if(body.hidden && event.target.closest('[data-prior-notes],[data-followup-action]'))toggle.click();
+  },true);
+}
+function renderDrawerContent(kind,row){
+  const root=element('drawer-content');
+  root.innerHTML=recordDetails(kind,row);
+  if(kind!=='si')return;
+  root.querySelectorAll('.drawer-section').forEach(node=>makeSiPanel(node,row.id));
+  const more=root.querySelector('.drawer-more');
+  if(more){
+    const key=row.id+'/more';
+    more.open=siFoldState.get(key)??false;
+    more.ontoggle=()=>{if(more.isConnected)siFoldState.set(key,more.open)};
+  }
+}
 function recordDetails(kind, row) {
   const si = kind === 'si';
   const associated = row.siId ? boards.si.rows.find(client => client.id === row.siId) : null;
@@ -1170,11 +1211,14 @@ function recordDetails(kind, row) {
   ].filter(([, value]) => value).map(([label, value]) => fact(label, value)).join('') : '';
   const latest = sourceFacts ? section('客户表最新资料', '<dl class="project-facts">' + sourceFacts + '</dl>' +
     '<span class="entry-meta">' + sourceLink(row.sourceProfile.source) + '</span>') : '';
-  const secondaryKeys = new Set(['segment', 'posClass', 'contacts', 'profileSummary', 'meetings', 'products',
+  const secondaryKeys = new Set(['contacts', 'profileSummary', 'meetings', 'products',
     'extra', 'technical', 'loan', 'loanDate', 'loanReturn', 'loanProduct']);
   const [profile, ...otherGroups] = fields[kind].map(([title, group]) =>
     [title, group.filter(([key]) => !secondaryKeys.has(key))]);
-  const people=si?fields[kind].map(([title,group])=>renderFieldGroup([title,group.filter(([key])=>['contacts','meetings'].includes(key))])).join(''):'';
+  const contacts=si?section('联系人',row.contacts?.length
+    ? '<ul>'+row.contacts.map(t=>'<li class="multiline">'+esc(t)+'</li>').join('')+'</ul>'
+    : '<p class="missing">暂无联系人。</p>',editRecordLink(kind,row,row.contacts?.length?'编辑':'添加','contacts')):'';
+  const minutes=si?fields.si.map(([title,group])=>renderFieldGroup([title,group.filter(([key])=>key==='meetings')])).join(''):'';
   const supplemental = fields[kind].map(([title, group]) =>
     renderFieldGroup([title, group.filter(([key]) => secondaryKeys.has(key)&&(!si||!['contacts','meetings'].includes(key)))])).join('') + latest + archivedNames;
   return '<div class="drawer-heading"><h2 id="drawer-title">' + esc(row.name) + '</h2><div class="actions detail-actions">' +
@@ -1182,7 +1226,7 @@ function recordDetails(kind, row) {
     (kind === 'project' ? archiveLink(row) : '') +
     action('删除' + recordLabel(kind), 'outline danger-text', 'data-delete-confirm="' + kind + '" data-id="' + esc(row.id) + '"') +
     '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' +
-    renderFieldGroup(profile) + linkPanel(kind,row) + recent + tasks + people + relationship + consultationLinks + conversion +
+    renderFieldGroup(profile) + contacts + linkPanel(kind,row) + recent + tasks + minutes + relationship + consultationLinks + conversion +
     otherGroups.map(renderFieldGroup).join('') + kpiRecordSection(kind, row) +
     (supplemental ? '<details class="drawer-more"><summary>更多资料</summary>' + supplemental + '</details>' : '');
 }
@@ -1214,7 +1258,7 @@ function openDetails(kind, row, trigger, options = {}) {
   edit.dataset.edit = kind;
   edit.dataset.id = row.id;
   edit.setAttribute('aria-label', '编辑当前' + recordLabel(kind) + '资料');
-  element('drawer-content').innerHTML = recordDetails(kind, row);
+  renderDrawerContent(kind,row);
   const base=location.hash.split('?')[0]||'#home-board';
   const args=new URLSearchParams(location.hash.split('?')[1]||'');args.set('kind',kind);args.set('id',row.id);
   const href=base+'?'+args;
@@ -2016,7 +2060,18 @@ function updateKpiData(data) {
   renderKpis();
   if (details.open && state.active) {
     const row = findRecord(state.active.kind, state.active.id);
-    if (row) element('drawer-content').innerHTML = recordDetails(state.active.kind, row);
+    if (row && state.active.kind==='si') {
+      const root=element('drawer-content');
+      const target=root.querySelector('[data-si-panel="KPI 贡献"]');
+      const template=document.createElement('template');
+      template.innerHTML=kpiRecordSection('si',row);
+      const panel=template.content.firstElementChild;
+      if(panel){
+        makeSiPanel(panel,row.id);
+        if(target)target.replaceWith(panel);
+        else root.insertBefore(panel,root.querySelector('.drawer-more'));
+      }else target?.remove();
+    } else if (row) renderDrawerContent(state.active.kind,row);
   }
   if (kpiDetail.open) renderKpiDetails();
 }
