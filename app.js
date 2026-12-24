@@ -1,5 +1,5 @@
 import { ready, authorizedFetch, accessScope, canDeleteRecords } from './auth.js?v=20261220-tasks';
-import { setupAccueil } from './home.js?v=20261224-stage-count';
+import { setupAccueil } from './home.js?v=20261224-meetings';
 await ready();
 const projectStages = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', '丢单', '搁置', '其他'];
 const projectWinLabel = value => value === '是' ? '已赢单' : '未赢单';
@@ -1312,27 +1312,27 @@ function isTracked(p){
 function stageMismatch(p){
  return (p.won==='是'&&(['P0','P1','P2'].includes(p.stage)||!p.winDate)) || (p.won==='否'&&['P3','P4','P5'].includes(p.stage));
 }
-function homeInsights(b,today){
- const projects=b.project.rows.filter(isTracked);
- const pipeline=['P0','P1','P2','P3','P4'].map(stage=>{
-  const rows=projects.filter(p=>p.stage===stage);
-  return {stage,count:rows.length};
- });
- const visits=b.si.rows.map(row=>({row,...visitRank(row,today)})).filter(v=>v.rank>0).sort((a,b)=>b.rank-a.rank).slice(0,3);
- const warnings=Object.entries(watchLabels).map(([key,label])=>({key,label,count:projects.filter(p=>projectWatch(p,today).includes(key)).length}));
- function jump(key){
-  if(key==='visit'){
-   showWorkspace('si',true);
-   document.querySelector('[data-si-category="all"]').click();
-   refreshFilters('si',true);setSort('si','visitRank','descending');return;
-  }
-  ++archiveViewToken;boards.project.archived=false;showWorkspace('project',true);refreshFilters('project',true);
-  element(key.startsWith('stage:')?'project-quality':'watch-filter').value=key;
-  refreshFilters('project');
- }
- return {visits,pipeline,warnings,jump,goals:state.data?.kpi?.goals||[]};
+const videoBands=[['large','50V+'],['medium','20V–49V'],['small','20V 以下'],['unknown','台数待确认']];
+function videoBand(p){
+ const n=String(p.units??'').trim();
+ if(['10 ≤ x < 20','x < 10','<10V'].includes(n))return 'small';
+ if(n==='20 ≤ x < 50')return 'medium';
+ if(n==='≥50V')return 'large';
+ if(!/^\d+$/.test(n))return 'unknown';
+ return Number(n)>=50?'large':Number(n)>=20?'medium':'small';
 }
-
+const inPipeline=p=>isTracked(p)&&['P0','P1','P2','P3','P4'].includes(p.stage);
+function homeInsights(b){
+ const projects=b.project.rows.filter(inPipeline);
+ const pipeline=['P0','P1','P2','P3','P4'].map(stage=>({stage,count:projects.filter(p=>p.stage===stage).length}));
+ const bands=videoBands.map(([key,label])=>({key,label,count:projects.filter(p=>videoBand(p)===key).length}));
+ const meetings=b.si.rows.flatMap(row=>(row.meetings||[]).map(m=>({row,m}))).sort((a,b)=>String(b.m.date||'').localeCompare(String(a.m.date||'')));
+ function jump(key){
+  ++archiveViewToken;boards.project.archived=false;showWorkspace('project',true);refreshFilters('project',true);
+  element('project-quality').value=key;refreshFilters('project');
+ }
+ return {bands,pipeline,meetings,jump};
+}
 async function openBoardLog(){
  const modal=document.createElement('dialog');
  modal.style.cssText='margin:auto;inset:0;width:min(640px,94vw);height:fit-content;max-height:82vh;overflow:auto;padding:22px;border:1px solid #d6e1de;border-radius:16px;background:white;color:#20302a';
@@ -1359,6 +1359,7 @@ function qualityGroups(rows) {
   for(const p of rows) if(p.name && (p.siId||p.si)) counts.set(key(p),(counts.get(key(p))||0)+1);
   return [
     ['','全部项目',()=>true],
+    ...videoBands.map(([key,label])=>['band:'+key,'在跟 · '+label,p=>inPipeline(p)&&videoBand(p)===key]),
     ['number','缺正式报备号',p=>!(p.extra||[]).some(e=>e.label==='项目报备号' && String(e.value??'').trim())],
     ['si','未关联 SI',p=>!p.siId],
     ['url','缺 YCRM 链接',p=>!/^https:\/\/ycrm\.yealink-inc\.com\//i.test(p.projectUrl||'')],
