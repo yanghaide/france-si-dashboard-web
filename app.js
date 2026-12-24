@@ -884,7 +884,7 @@ function renderBoard(kind) {
 function refreshFilters(kind, reset = false) {
   const info = boards[kind];
   if (reset) {
-    if(kind==='project'){element('quick-size').value='';element('quick-stage').value='';}
+    if(kind==='project'){element('quick-link').value='';element('quick-size').value='';element('quick-stage').value='';}
     element(info.searchId).value = '';
     fieldFilters.get(kind)?.clear();
   }
@@ -1006,7 +1006,7 @@ function applyBoardData(data, fromCache=false) {
     ...updates(row).map(item => item.text), ...(row.todos || []).map(item => item.text), row.profileSummary, ...(row.contacts || []), ...(row.meetings || []).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
   ].join(' ')) }; });
   const projects = data.projects.map(row => ({ ...row, searchText: fold([
-    row.name, row.si, row.sales, row.sku, row.loanProduct, row.summary, row.reportDate, row.winDate, row.projectUrl,
+    row.name, row.si, row.sales, row.reference, row.ycrmNo, row.sku, row.loanProduct, row.summary, row.reportDate, row.winDate, row.projectUrl,
     ...(row.followups || []).map(item => item.text), ...(row.todos || []).map(item => item.text), ...(row.extra || []).flatMap(item => [item.label, item.value]),
   ].join(' ')) }));
   clients.sort((a, b) => Number(b.focus) - Number(a.focus) || (updates(b)[0]?.date || '').localeCompare(updates(a)[0]?.date || '')
@@ -1039,6 +1039,7 @@ function applyBoardData(data, fromCache=false) {
   refreshAccueil?.(boards,kpiToday());
   updateKpiData(data.kpi);
   upRenderGoals();
+  if(!fromCache)restoreRoute();
 }
 
 function loadError(error) {
@@ -1111,7 +1112,7 @@ function recordDetails(kind, row) {
     action('＋ 添加项目', 'outline', 'data-add="project" data-si="' + esc(row.id) + '"')
   ) : associated ? section('关联 SI', openLink('si', associated)) : '';
   const archivedNames = si && row.archivedProjects?.length ? section('已归档项目（' + row.archivedProjects.length + '）',
-    '<p class="archived-project-names">' + row.archivedProjects.map(project => esc(project.name)).join('、') + '</p>') : '';
+    '<p class="archived-project-names">' + row.archivedProjects.map(project => openLink('project',project)).join('、') + '</p>') : '';
   const consultationLinks = si ? section('方案咨询（' + (row.consultations?.length || 0) + '）',
     row.consultations?.length ? '<ul class="consultation-links">' + row.consultations.map(item => '<li>' + openLink('consultation', item) + ' ' + pill(item.stage) + '</li>').join('') + '</ul>' : '<p class="missing">暂无方案咨询。</p>',
     action('＋ 记录方案咨询', 'outline', 'data-add="consultation" data-si="' + esc(row.id) + '"')) : '';
@@ -1181,7 +1182,7 @@ function recordDetails(kind, row) {
     (kind === 'project' ? archiveLink(row) : '') +
     action('删除' + recordLabel(kind), 'outline danger-text', 'data-delete-confirm="' + kind + '" data-id="' + esc(row.id) + '"') +
     '</div>' + (!si && row.archived ? '<p>' + pill('已归档') + '</p>' : '') + '</div>' +
-    renderFieldGroup(profile) + recent + tasks + people + relationship + consultationLinks + conversion +
+    renderFieldGroup(profile) + linkPanel(kind,row) + recent + tasks + people + relationship + consultationLinks + conversion +
     otherGroups.map(renderFieldGroup).join('') + kpiRecordSection(kind, row) +
     (supplemental ? '<details class="drawer-more"><summary>更多资料</summary>' + supplemental + '</details>' : '');
 }
@@ -1214,9 +1215,16 @@ function openDetails(kind, row, trigger, options = {}) {
   edit.dataset.id = row.id;
   edit.setAttribute('aria-label', '编辑当前' + recordLabel(kind) + '资料');
   element('drawer-content').innerHTML = recordDetails(kind, row);
+  const base=location.hash.split('?')[0]||'#home-board';
+  const args=new URLSearchParams(location.hash.split('?')[1]||'');args.set('kind',kind);args.set('id',row.id);
+  const href=base+'?'+args;
+  routed=href;if(location.hash!==href)history[details.open?'replaceState':'pushState']({...history.state,drawer:true},'',href);
+  const copy=document.createElement('button');copy.className='quiet';copy.textContent='复制链接';copy.onclick=()=>copyAddress(href);
+  details.querySelector('.detail-actions')?.prepend(copy);
+  details.querySelectorAll('[data-minute]').forEach(b=>b.onclick=()=>jumpMinute(b.dataset.minute));
   const meetingButton=details.querySelector('[data-si-meetings]');
   if(meetingButton)meetingButton.onclick=()=>{
-   details.close();element('meeting-type').value='si';element('meeting-search').value='';
+   details.close();clearMinute();element('meeting-type').value='si';element('meeting-search').value='';
    renderMeetings();element('meeting-si').value=row.id;renderMeetings();
    showWorkspace('meeting',location.hash!=='#meeting-board');element('meeting-search').focus();
   };
@@ -1327,7 +1335,8 @@ async function openBoardLog(){
 
 function projectQuickFilter(info){
  const stage=element('quick-stage'),size=element('quick-size');
- const rows=info.rows.filter(p=>!!p.archived===info.archived);
+ const status=element('quick-link').value,match=p=>!status||!!p.siId===(status==='linked');
+ const rows=info.rows.filter(p=>!!p.archived===info.archived&&match(p));
  const eligible=p=>info.archived?pipelineStages.includes(p.stage):inPipeline(p);
  const bySize=p=>!size.value||videoBand(p)===size.value;
  const byStage=p=>!stage.value||p.stage===stage.value;
@@ -1337,14 +1346,125 @@ function projectQuickFilter(info){
    option.textContent=label+'（'+rows.filter(p=>eligible(p)&&test(p)&&field(p)===key).length+'）';
   }
  }
- if(stage.value||size.value)element('project-reset').hidden=false;
- return p=>!stage.value&&!size.value||eligible(p)&&byStage(p)&&bySize(p);
+ if(status||stage.value||size.value)element('project-reset').hidden=false;
+ return p=>match(p)&&(!stage.value&&!size.value||eligible(p)&&byStage(p)&&bySize(p));
 }
+function pageOf(m){return /notion\.(?:so|com|site)\//i.test(m.url||'')?m.url.match(/[a-f0-9]{32}/)?.[0]||'':''}
+function related(m){
+ const page=pageOf(m);
+ return (state.data?.meetingLinks||[]).filter(l=>l.page===page).map(l=>({...l,row:findRecord(l.kind,l.target)})).filter(l=>l.row);
+}
+function allMinutes(){
+ return meetingClients(boards.si.rows).flatMap(row=>(row.meetings||[]).map((m,index)=>({row,m,index,links:related(m)}))).sort((a,b)=>String(b.m.date||'').localeCompare(String(a.m.date||'')));
+}
+function linkPanel(kind,row){
+ if(!['si','project'].includes(kind))return '';
+ const hits=allMinutes().filter(x=>x.links.some(l=>l.kind===kind&&l.target===row.id)&&x.row.id!==row.id);
+ return (kind==='project'&&row.projectUrl?'<div class="actions">'+sourceLink({url:row.projectUrl,label:/ycrm\./i.test(row.projectUrl)?'打开 YCRM ↗':'打开项目原文 ↗'})+'</div>':'')+
+ (hits.length?section(kind==='project'?'项目会议':'其他关联会议',hits.map(({m,row:r})=>'<article class="project"><button type="button" class="name-link" data-minute="'+pageOf(m)+'">'+esc(m.date+' · '+r.name)+'</button> '+sourceLink({url:m.url,label:'Notion ↗'})+'<p>'+esc(m.text)+'</p></article>').join('')):'');
+}
+function manageLinks(item){
+ const dlg=document.createElement('dialog');dlg.className='si-picker';
+ dlg.innerHTML='<h2>关联 SI 或项目</h2><p></p><input type="search" placeholder="搜索客户、项目或销售" aria-label="搜索关联对象"><div class="si-results"></div><button class="outline">完成</button>';
+ document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.querySelector('p').textContent=item.row.name+' · '+item.m.date;
+ const q=dlg.querySelector('input'),box=dlg.querySelector('.si-results');
+ dlg.querySelector('button').onclick=()=>dlg.close();
+ function draw(){
+  const links=related(item.m);
+  box.replaceChildren();
+  for(const kind of ['si','project'])for(const r of boards[kind].rows){
+   if(kind==='si'&&r.id===item.row.id)continue;
+   const active=links.some(l=>l.kind===kind&&l.target===r.id);
+   const label=[kind==='si'?'SI':r.archived?'归档项目':'项目',r.name,r.si,r.sales].filter(Boolean).join(' · ');
+   if(!active&&(!q.value.trim()||!fold(label).includes(fold(q.value.trim()))))continue;
+   const b=document.createElement('button');b.className='quiet';b.textContent=(active?'解除关联　':'关联　')+label;
+   b.onclick=async()=>{
+    box.inert=true;
+    try{await request('/api/si-meeting-link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({page:pageOf(item.m),kind,target:r.id,add:!active})});
+     await loadBoard();draw();
+    }catch(e){dlg.querySelector('p').textContent=e.message}finally{box.inert=false}
+   };box.append(b);
+  }
+  if(!box.childElementCount)box.textContent=q.value?'没有匹配项':'输入名称添加关联。原始会议归属保持不变。';
+ }
+ q.oninput=draw;draw();dlg.showModal();
+}
+function jumpMinute(page){
+ if(details.open)details.close();
+ if(location.hash!=='#meeting-board?meeting='+page)history.pushState(null,'','#meeting-board?meeting='+page);
+ showWorkspace('meeting');routed=location.hash;restoreMinute(page);
+}
+function clearMinute(){
+ if(location.hash.startsWith('#meeting-board?meeting='))history.replaceState(null,'','#meeting-board');
+}
+function restoreMinute(page){
+ if(!/^[a-f0-9]{32}$/.test(page))return;
+ element('meeting-type').value='';element('meeting-si').value='';element('meeting-search').value='';
+ renderMeetings();
+ const box=element('meeting-results');
+ if(box.firstElementChild)box.scrollIntoView({block:'center'});
+}
+async function copyAddress(hash){
+ const url=location.origin+location.pathname+hash;
+ try{await navigator.clipboard.writeText(url);flash('链接已复制')}catch{prompt('复制链接',url)}
+}
+let routed='';
+function restoreRoute(){
+ if(!state.ready||['upsell','devis'].includes(accessScope)||routed===location.hash)return;
+ routed=location.hash;
+ const v=history.state?.view;
+ if(v&&v.tab===state.tab&&Array.isArray(v.values)){
+  for(const [id,value] of v.values){if(element(id))element(id).value=value}
+  if(v.tab==='meeting')renderMeetings();
+  else if(boards[v.tab]){
+   if(v.tab==='project'){boards.project.archived=!!v.archived;if(v.archived)ensureArchiveLoaded()}
+   if(v.tab==='si'){
+    boards.si.category=v.category;boards.si.potentialGroup=v.potential;
+    element('si-potential-groups').hidden=v.category!=='middle';
+    for(const b of document.querySelectorAll('[data-si-category]'))b.setAttribute('aria-pressed',String(b.dataset.siCategory===v.category));
+    for(const b of document.querySelectorAll('[data-si-potential]'))b.setAttribute('aria-pressed',String(b.dataset.siPotential===v.potential));
+   }
+   boards[v.tab].page=v.page||1;renderBoard(v.tab);
+  }
+ }
+ const args=new URLSearchParams(location.hash.split('?')[1]||'');
+ const kind=args.get('kind'),id=args.get('id');
+ if(args.has('meeting'))restoreMinute(args.get('meeting'));
+ if(['si','project','consultation'].includes(kind)&&id){
+  const row=findRecord(kind,id);if(row)openDetails(kind,row,null);else flash('未找到该记录');
+ }else if(details.open)details.close();
+}
+function setupFinder(){
+ if(['upsell','devis'].includes(accessScope))return;
+ const btn=document.createElement('button');btn.className='outline';btn.textContent='全局搜索';btn.type='button';
+ element('tab-home').before(btn);
+ const dlg=document.createElement('dialog');dlg.className='si-picker';
+ dlg.innerHTML='<style>.si-picker{width:min(620px,92vw);border:1px solid #dae4e1;border-radius:16px;padding:22px;color:#183c36}.si-picker::backdrop{background:#132d3955}.si-picker input{width:100%;font:inherit;padding:12px;border:1px solid #aecfc5;border-radius:9px}.si-results{display:grid;gap:6px;max-height:52vh;overflow:auto;margin:14px 0}.si-results button.quiet{text-align:left;white-space:normal;height:auto;justify-content:start;padding:10px;line-height:1.55;border-bottom:1px solid #ebf2f0}.si-results button:hover{background:#eff9f6}</style><h2>全局搜索</h2><input type="search" aria-label="全局搜索关键词" placeholder="搜索 SI、项目、归档、会议、咨询"><div class="si-results"></div><button class="outline">关闭</button>';
+ document.body.append(dlg);
+ const q=dlg.querySelector('input'),box=dlg.querySelector('.si-results');
+ dlg.querySelector('button').onclick=()=>dlg.close();
+ btn.onclick=()=>{dlg.showModal();q.focus();q.select();q.oninput()};
+ q.oninput=()=>{
+  box.replaceChildren();const terms=fold(q.value.trim()).split(/\s+/).filter(Boolean);
+  if(!terms.length){box.textContent='可用空格组合多个关键词，例如 IPSILAN AXENS。';return}
+  const add=(label,content,go)=>{
+   const s=fold(label+' '+content);if(!terms.every(t=>s.includes(t)))return;
+   const b=document.createElement('button');b.className='quiet';b.textContent=label;
+   b.onclick=()=>{dlg.close();go()};box.append(b);
+  };
+  for(const kind of ['si','project','consultation'])for(const r of boards[kind].rows){
+   add([kind==='si'?'SI':kind==='consultation'?'咨询':r.archived?'归档项目':'项目',r.name,r.si,r.sales].filter(Boolean).join(' · '),[r.searchText,r.reference,r.ycrmNo,r.progress,...(r.aliases||[])].join(' '),()=>openDetails(kind,r,btn));
+  }
+  for(const {row,m,links} of allMinutes())add('会议 · '+m.date+' · '+row.name+'　'+(m.text||'').slice(0,68),[m.text,m.url,...links.map(l=>l.row.name)].join(' '),()=>pageOf(m)?jumpMinute(pageOf(m)):meetingEdit(row,row.meetings.indexOf(m)));
+  if(!box.childElementCount)box.textContent='没有匹配项';
+ };
+}
+
 function setupMeetingBoard(){
  const tab=document.createElement('a');tab.id='tab-meetings';tab.href='#meeting-board';
  tab.innerHTML='会议记录 <span class="tab-count" id="meeting-total"></span>';
  element('tab-consultations').before(tab);
- tab.onclick=e=>{e.preventDefault();showWorkspace('meeting',true)};
+ tab.onclick=e=>{e.preventDefault();showWorkspace('meeting',true);renderMeetings()};
  const page=document.createElement('div');page.id='meeting-board';page.hidden=true;
  element('consultation-board').before(page);
  page.innerHTML=`<style>
@@ -1368,10 +1488,10 @@ function setupMeetingBoard(){
  .project-quick select{padding:7px 9px}
  </style><div class="meeting-bar"><h2>会议记录 <span id="meeting-count" class="result-total"></span></h2><button class="primary" id="meeting-add" disabled>＋ 新增会议</button></div>
  <div class="meeting-tools"><input id="meeting-search" type="search" placeholder="搜索客户、会议内容或日期，多个关键词用空格分隔" aria-label="会议关键词搜索"><select id="meeting-type" aria-label="会议类别"><option value="">全部会议</option><option value="si">已关联 SI</option><option value="other">其他客户交流</option><option value="team">内部会议</option><option value="training">培训 / Webinar</option></select><select id="meeting-si" aria-label="筛选会议客户"></select><button class="quiet" id="meeting-clear">清除筛选</button></div><div id="meeting-results"></div>`;
- element('meeting-search').oninput=renderMeetings;
- element('meeting-type').onchange=()=>{element('meeting-si').value='';renderMeetings()};
- element('meeting-si').onchange=renderMeetings;
- element('meeting-clear').onclick=()=>{element('meeting-type').value='';element('meeting-si').value='';element('meeting-search').value='';renderMeetings()};
+ element('meeting-search').oninput=()=>{clearMinute();renderMeetings()};
+ element('meeting-type').onchange=()=>{clearMinute();element('meeting-si').value='';renderMeetings()};
+ element('meeting-si').onchange=()=>{clearMinute();renderMeetings()};
+ element('meeting-clear').onclick=()=>{clearMinute();element('meeting-type').value='';element('meeting-si').value='';element('meeting-search').value='';renderMeetings()};
  element('meeting-add').onclick=()=>meetingEdit(findRecord('si',element('meeting-si').value));
 }
 function meetingClients(rows){
@@ -1388,26 +1508,31 @@ function meetingCategory(row){
 }
 function renderMeetings(){
  const clients=meetingClients(boards.si.rows);
- const all=clients.flatMap(row=>(row.meetings||[]).map((m,index)=>({row,m,index}))).sort((a,b)=>String(b.m.date||'').localeCompare(String(a.m.date||'')));
+ const all=allMinutes();
  const type=element('meeting-type').value;
  const scoped=all.filter(({row})=>!type||meetingCategory(row)===type);
  const filter=element('meeting-si'),prev=filter.value;
- filter.replaceChildren(new Option('全部客户',''),...[...new Set(scoped.map(x=>x.row))].sort((a,b)=>a.name.localeCompare(b.name)).map(r=>new Option(r.name,r.id)));
+ filter.replaceChildren(new Option('全部客户',''),...[...new Set(scoped.flatMap(x=>[x.row,...x.links.filter(l=>l.kind==="si").map(l=>l.row)]))].sort((a,b)=>a.name.localeCompare(b.name)).map(r=>new Option(r.name,r.id)));
  filter.value=prev;if(filter.selectedIndex<0)filter.selectedIndex=0;
  const terms=fold(element('meeting-search').value.trim()).split(/\s+/).filter(Boolean);
- const list=scoped.filter(({row,m})=>{
-  if(filter.value&&row.id!==filter.value)return false;
-  const content=fold([row.name,...(row.aliases||[]),m.text,m.date,m.url].join(' '));
+ const pin=location.hash.startsWith('#meeting-board?')?new URLSearchParams(location.hash.split('?')[1]).get('meeting'):'';
+ element('meeting-clear').textContent=pin?'查看全部会议':'清除筛选';
+ const list=scoped.filter(({row,m,links})=>{
+  if(pin&&pageOf(m)!==pin)return false;
+  if(filter.value&&row.id!==filter.value&&!links.some(l=>l.kind==="si"&&l.target===filter.value))return false;
+  const content=fold([row.name,...(row.aliases||[]),m.text,m.date,m.url,...links.map(l=>l.row.name)].join(' '));
   return terms.every(term=>content.includes(term));
  });
  element('meeting-add').disabled=!clients.length;
  element('meeting-total').textContent=all.length;
  element('meeting-count').textContent=list.length+' 条';
  const box=element('meeting-results');
- box.innerHTML=list.map(({row,m},i)=>'<article class="meeting-row"><div class="meeting-head"><div class="meeting-actions"><time>'+esc(m.date||'日期待补')+'</time>'+(row.notionOnly?'<b>'+esc(row.name)+'</b>':'<button class="quiet" data-client="'+i+'">'+esc(row.name)+' ↗</button>')+'</div><div class="meeting-actions">'+(m.url?sourceLink({url:m.url,label:/notion\.(com|so|site)/i.test(m.url)?'查看 Notion ↗':'会议原文 ↗'}):'')+(row.notionOnly?'':'<button class="outline" data-modify="'+i+'">编辑</button><button class="quiet" data-drop="'+i+'">删除</button>')+'</div></div><p>'+esc(m.text||'暂无摘要')+'</p></article>').join('')||'<p>没有符合条件的会议记录。</p>';
+ box.innerHTML=list.map(({row,m,links},i)=>'<article class="meeting-row"><div class="meeting-head"><div class="meeting-actions"><time>'+esc(m.date||'日期待补')+'</time>'+(row.notionOnly?'<b>'+esc(row.name)+'</b>':'<button class="quiet" data-client="'+i+'">'+esc(row.name)+' ↗</button>')+'</div><div class="meeting-actions">'+(m.url?sourceLink({url:m.url,label:/notion\.(com|so|site)/i.test(m.url)?'查看 Notion ↗':'会议原文 ↗'}):'')+(row.notionOnly?'':'<button class="outline" data-modify="'+i+'">编辑</button><button class="quiet" data-drop="'+i+'">删除</button>')+'</div></div><p>'+esc(m.text||'暂无摘要')+'</p><div class="meeting-actions">'+links.map(l=>openLink(l.kind,l.row)).join(' ')+(pageOf(m)?'<button class="quiet" data-locate="'+i+'">会议链接</button>'+(canDeleteRecords?'<button class="quiet" data-relate="'+i+'">管理关联</button>':''):'')+'</div></article>').join('')||'<p>没有符合条件的会议记录。</p>';
  box.onclick=e=>{
   const button=e.target.closest('button');if(!button)return;
-  const d=button.dataset, item=list[Number(d.client??d.modify??d.drop)];if(!item)return;
+  const d=button.dataset, item=list[Number(d.client??d.modify??d.drop??d.locate??d.relate)];if(!item)return;
+  if(d.relate!==undefined)return manageLinks(item);
+  if(d.locate!==undefined)return copyAddress('#meeting-board?meeting='+pageOf(item.m));
   if(d.client!==undefined)openDetails('si',item.row,button);
   else meetingEdit(item.row,item.index,d.drop!==undefined);
  };
@@ -1441,7 +1566,7 @@ function meetingEdit(row,index=null,remove=false){
   try{
    const data=Object.fromEntries(allFields('si').map(([key])=>[key,current[key]]));
    const saved=await mutate('si',current,'PUT',{...data,meetings});
-   if(!remove&&index===null){element('meeting-type').value='';element('meeting-search').value='';element('meeting-si').value='';renderMeetings()}
+   if(!remove&&index===null){clearMinute();element('meeting-type').value='';element('meeting-search').value='';element('meeting-si').value='';renderMeetings()}
    await afterMutation(remove?'已删除会议记录':'已保存会议记录',saved);dlg.close();
   }catch(error){err.textContent=error.message}finally{busy=false;for(const b of f.querySelectorAll('button'))b.disabled=false}
  };
@@ -1484,7 +1609,7 @@ async function viewPriorFollowups(event){
   }catch(error){box.textContent=error.message;}finally{trigger.disabled=false;}
 }
 function initApp() {
-  setupMeetingBoard();
+  setupMeetingBoard();setupFinder();
   const wrap=document.createElement('div');wrap.className='project-quick';
   wrap.innerHTML='<b>快速筛选</b><select id="quick-size" aria-label="项目规模"><option value="">全部规模</option></select><select id="quick-stage" aria-label="项目阶段快速筛选"><option value="">全部阶段</option></select>';
   for(const [id,options] of [['quick-size',videoBands],['quick-stage',pipelineStages.map(s=>[s,s])]]){
@@ -1496,6 +1621,8 @@ function initApp() {
   trash.type='button';trash.className='quiet';trash.id='board-trash';trash.textContent='回收站';trash.hidden=true;trash.style.marginLeft='auto';
   trash.addEventListener('click',openTrash);
   const logs=trash.cloneNode(false);logs.id='board-log';logs.textContent='操作日志';logs.style.marginLeft='0';logs.addEventListener('click',openBoardLog);
+  wrap.insertAdjacentHTML('beforeend','<select id="quick-link" aria-label="SI 关联状态"><option value="">全部关联状态</option><option value="missing">未关联 SI</option><option value="linked">已关联 SI</option></select>');
+  wrap.querySelector('#quick-link').onchange=()=>refreshFilters('project');
   wrap.append(trash,logs);
   document.querySelector('.project-archive-filter').after(wrap);
   details.addEventListener('click',viewPriorFollowups);
@@ -1560,7 +1687,15 @@ function initApp() {
     refreshFilters('project');
   }));
   element('tab-home').addEventListener('click', event => {event.preventDefault(); showWorkspace('home',true);});
-  const fromHash = () => showWorkspace(({ '#meeting-board':'meeting', '#home-board':'home', '#si-board':'si', '#upsell-board': 'upsell', '#project-board': 'project', '#consultation-board': 'consultation', '#kpi-board': 'kpi' })[location.hash] || (location.hash ? 'si':'home'));
+  const saveView=()=>{
+    if(!state.ready||details.open||!['si','project','meeting','consultation'].includes(state.tab))return;
+    const ids=state.tab==='meeting'?['meeting-type','meeting-si','meeting-search']:state.tab==='project'?['quick-size','quick-stage','quick-link','project-search']:[boards[state.tab].searchId];
+    history.replaceState({...history.state,view:{tab:state.tab,values:ids.map(id=>[id,element(id).value]),page:boards[state.tab]?.page,archived:boards.project.archived,category:boards.si.category,potential:boards.si.potentialGroup}},'');
+  };
+  for(const ev of ['input','change','click'])document.addEventListener(ev,e=>{
+   if(e.target.closest('#meeting-board,#si-board,#project-board,#consultation-board')&&!e.target.closest('dialog'))queueMicrotask(saveView);
+  });
+  const fromHash = () => {showWorkspace(({ '#meeting-board':'meeting', '#home-board':'home', '#si-board':'si', '#upsell-board': 'upsell', '#project-board': 'project', '#consultation-board': 'consultation', '#kpi-board': 'kpi' })[location.hash.split('?')[0]] || (location.hash ? 'si':'home'));routed='';restoreRoute()};
   window.addEventListener('popstate', fromHash);
   window.addEventListener('hashchange', fromHash);
   window.addEventListener('focus', scheduleBoardSync);
@@ -1570,9 +1705,13 @@ function initApp() {
   element('details-back').addEventListener('click', backToDetails);
   details.addEventListener('close', () => {
     if (details.open) return;
+    if(location.hash.includes('id=')){
+      const args=new URLSearchParams(location.hash.split('?')[1]);args.delete('id');args.delete('kind');
+      history.replaceState({view:history.state?.view},'',location.hash.split('?')[0]+(args.size?'?'+args:''));
+    }
     state.active = null;
     state.detailHistory = [];
-    (state.trigger?.isConnected ? state.trigger : element(state.tab === 'upsell' ? 'up-search' : state.tab === 'kpi' ? 'kpi-search' : state.tab === 'home' ? 'tab-home' : boards[state.tab].searchId)).focus({ preventScroll: true });
+    (state.trigger?.isConnected ? state.trigger : element(state.tab === 'upsell' ? 'up-search' : state.tab === 'kpi' ? 'kpi-search' : state.tab === 'home' ? 'tab-home' : state.tab==='meeting'?'meeting-search':boards[state.tab].searchId)).focus({ preventScroll: true });
   });
   details.addEventListener('change', event => {
     const siTodo = event.target.closest('[data-inline-si]');
