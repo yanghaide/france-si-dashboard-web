@@ -1392,7 +1392,7 @@ $("exportBtn").addEventListener("click",async()=>{
   }
   $("exportBtn").disabled=true;status($("quoteMode").value==="service"?"正在原 Devis 后添加服务报价…":"正在生成报价 Excel…");
   const isGrace=msDefaultFields().msEmail.toLowerCase()==="grace.wan@yealink.com";
-  const reseller=isGrace?$("msReseller").value.trim().replace(/[<>:"/\|?* -]/g,"_"):"";
+  const reseller=isGrace?$("msReseller").value.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,"_"):"";
   const blob=$("quoteMode").value==="service"?await buildWorkbookByXml():await buildNewQuoteWorkbook();
   const url=URL.createObjectURL(blob),a=document.createElement("a");
   const dateParts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
