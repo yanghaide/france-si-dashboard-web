@@ -277,6 +277,7 @@ async function initOwner(){
   if(!permission.isOwner){document.querySelector(".panel[aria-labelledby=priceTitle]").hidden=true;document.querySelector(".back").hidden=true;}
   document.querySelector("main").hidden=false;
   $("devisLogLink").hidden=!permission.isOwner;
+  $("websiteAnalyticsLink").hidden=!permission.isOwner;
   try{
    await refreshPricing();
    void setupResellers();
