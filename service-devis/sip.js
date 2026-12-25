@@ -188,6 +188,14 @@ function render(){
  el("sipServiceRows").innerHTML=state.products.map((p,i)=>{const x=p.noService?null:serviceFor(p,p.term||term);return p.noService?'<tr><td><button data-restore-service="'+i+'">恢复</button></td><td colspan="8">'+safe(p.sku)+' 的 AMS 已移除</td></tr>':x?'<tr><td><button data-remove-service="'+i+'">删除</button></td><td>'+safe(x.sku)+'</td><td>'+safe(x.pn)+'</td><td><select data-service-term="'+i+'">'+[1,2,3].map(t=>'<option value="'+t+'"'+(t===x.term?' selected':'')+'>'+t+' 年</option>').join("")+'</select></td><td>'+p.qty+'</td>'+sipMarginCells(p,x,i,false)+'</tr>':'<tr><td>—</td><td colspan="8">'+safe(p.sku)+' 未找到 '+(p.term||term)+' 年 AMS，请核对或在编辑模式手动添加</td></tr>'}).join("");
 }
 function dateName(){const p=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=t=>p.find(x=>x.type===t).value;return v("year")+v("month")+v("day")}
+function sipQuoteFilename(){
+ const date=dateName();
+ const session=JSON.parse(localStorage.getItem("france-si-session")||"null");
+ const email=String(session?.user?.email||session?.email||"").trim().toLowerCase();
+ if(email!=="grace.wan@yealink.com")return "SIP_Devis_"+date+".xlsx";
+ const reseller=el("sipReseller").value.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,"_");
+ return `(SIP)${reseller}- EU- ${date}.xlsx`;
+}
 function download(buffer,name){const blob=new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 function styleCopy(src,dst){dst.height=src.height;for(let c=1;c<=12;c++)dst.getCell(c).style=JSON.parse(JSON.stringify(src.getCell(c).style||{}))}
 function fillProduct(row,p,exchange){
@@ -239,7 +247,9 @@ async function exportQuote(){
  if(missing.length)throw new Error("这些产品没有所选年限的 AMS："+missing.join("、"));
  trimQuote(ws,n);
  for(const sheet of [...w.worksheets])if(sheet.name!=="cotation")w.removeWorksheet(sheet.id);
- w.calcProperties.fullCalcOnLoad=true;download(await w.xlsx.writeBuffer(),"SIP_Devis_"+dateName()+".xlsx")
+ w.calcProperties.fullCalcOnLoad=true;
+ const filename=sipQuoteFilename();
+ download(await w.xlsx.writeBuffer(),filename)
 }
 function parseExisting(ws){
  const products=[],services=[];let header=0;
