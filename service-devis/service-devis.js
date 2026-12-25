@@ -66,29 +66,6 @@ function msReadDate(v,ws){
  if(parts[2].length===4)parts.reverse();
  return parts.map(x=>x.padStart(2,"0")).join("-");
 }
-const supportField=$("msSupportField");
-const supportInput=$("msSupport");
-const supportSuggestions=$("msSupportSuggestions");
-function showSupportSuggestion(){
- supportSuggestions.hidden=false;
-}
-supportInput.addEventListener("focus",showSupportSuggestion);
-supportInput.addEventListener("click",showSupportSuggestion);
-supportField.addEventListener("focusout",event=>{
- if(!supportField.contains(event.relatedTarget))supportSuggestions.hidden=true;
-});
-supportField.addEventListener("keydown",event=>{
- if(event.key==="Escape"&&!supportSuggestions.hidden){
-  event.preventDefault();
-  supportInput.focus();
-  supportSuggestions.hidden=true;
- }
-});
-$("msSupportSuggestion").addEventListener("click",event=>{
- supportInput.value=event.currentTarget.textContent.trim();
- supportInput.focus();
- supportSuggestions.hidden=true;
-});
 function saveHeaderDraft(){
  const d=headerDrafts[headerMode];
  d.values=Object.fromEntries(msIds.map(id=>[id,$(id)?.value||""]));
