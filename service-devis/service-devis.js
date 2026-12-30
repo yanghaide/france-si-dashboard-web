@@ -960,19 +960,44 @@ function serviceGroups(query,items,existing,term,rooms){
  }
  return groups.sort((a,b)=>a.rank-b.rank);
 }
+function closeServicePopup(panel){
+ if(panel.hidePopover&&panel.matches(":popover-open"))panel.hidePopover();
+ panel.hidden=true;
+ $(panel.id==="serviceGroups"?"serviceSearch":"editorServiceSku").setAttribute("aria-expanded","false");
+}
+function positionServicePopup(input,panel){
+ if(panel.hidden)return;
+ const r=input.getBoundingClientRect(),v=window.visualViewport;
+ const left=v?.offsetLeft||0,top=v?.offsetTop||0,w=v?.width||innerWidth,h=v?.height||innerHeight;
+ if(!r.width||r.bottom<top||r.top>top+h){closeServicePopup(panel);return}
+ const width=Math.min(w-20,Math.max(610,Math.min(830,r.width)));
+ const above=r.top-top-14,below=top+h-r.bottom-14;
+ panel.style.width=width+"px";
+ panel.style.left=Math.max(left+10,Math.min(r.left,left+w-width-10))+"px";
+ const up=below<Math.min(390,panel.scrollHeight+4)&&above>below;
+ panel.style.maxHeight=Math.max(0,Math.min(390,up?above:below))+"px";
+ panel.style.top=(up?r.top-panel.offsetHeight-5:r.bottom+5)+"px";
+}
+function openServicePopup(input,panel){
+ if(input!==document.activeElement&&!panel.contains(document.activeElement)){closeServicePopup(panel);return}
+ panel.hidden=false;
+ if(panel.showPopover&&!panel.matches(":popover-open"))panel.showPopover();
+ input.setAttribute("aria-expanded","true");
+ panel.scrollTop=0;
+ positionServicePopup(input,panel);
+}
 function showServiceGroups(edit=false){
  const input=$(edit?"editorServiceSku":"serviceSearch"),panel=$(edit?"editorServiceGroups":"serviceGroups");
  const q=input.value.trim();
- panel.replaceChildren();panel.hidden=!q;
- if(!q)return;
+ panel.replaceChildren();
+ if(!q){closeServicePopup(panel);return}
  const current=edit?editorItems.filter(i=>!i.deleted):[];
  const items=edit?current.filter(i=>i.type==="Product").map(i=>({model:i.catalog?.sku||i.model,pn:i.pn,qty:i.qty})):
   $("quoteMode").value==="both"?selectedProducts.map(i=>({model:i.sku,pn:i.pn,qty:i.qty})):products;
  const existing=edit?current.filter(i=>i.type==="Service").map(i=>i.catalog||priceRows.find(x=>x.kind!=="Product"&&x.pn&&x.pn===i.pn)).filter(Boolean):matches.map(m=>m.selected);
  const groups=serviceGroups(q,items,existing,edit?2:+$("defaultTerm").value,+$("roomCount").value);
- const extra=document.createElement("details");
- let hidden=0;
- if(!groups.length){panel.textContent="未找到服务，请核对型号或 PN。";return}
+ const extra=[];
+ if(!groups.length){panel.textContent="未找到服务，请核对型号或 PN。";openServicePopup(input,panel);return}
  const covered=groups.some(g=>g.active&&g.x.kind==="PrimeCare"&&g.rank===1);
  const hint=document.createElement("p");
  hint.className="hint";hint.textContent=covered?"已有对应 PrimeCare，请先核对覆盖范围，避免重复购买 AMS。":groups.every(g=>g.rank===4)?"当前未匹配到适用主机。请先核对房间配置，再选择其他服务。":"按服务合并显示。选择年限后添加，配件请先核对主机。";
@@ -994,12 +1019,36 @@ function showServiceGroups(edit=false){
    });
    row.append(select,button);
   }
-  if(i>=4||g.rank===4){extra.append(row);hidden++}else panel.append(row);
+  if(i>=2||g.rank===4)extra.push({row,title:g.title});else panel.append(row);
  });
- if(hidden){const summary=document.createElement("summary");summary.textContent="查看其他服务（"+hidden+"）";summary.style.cssText="padding:10px;cursor:pointer;color:#15604e";extra.prepend(summary);panel.append(extra)}
+ if(extra.length){
+  const picker=document.createElement("select"),preview=document.createElement("div");
+  picker.setAttribute("aria-label","选择其他服务");
+  picker.add(new Option("选择其他服务（"+extra.length+"）",""));
+  extra.forEach((entry,i)=>picker.add(new Option(entry.title,String(i))));
+  picker.addEventListener("change",()=>{
+   preview.replaceChildren();
+   if(picker.value!=="")preview.append(extra[+picker.value].row);
+   positionServicePopup(input,panel);
+  });
+  panel.append(picker,preview);
+ }
+ openServicePopup(input,panel);
 }
 for(const id of ["serviceSearch","editorServiceSku"]){
- const input=$(id);
+ const input=$(id),panel=$(id==="serviceSearch"?"serviceGroups":"editorServiceGroups");
+ input.setAttribute("aria-controls",panel.id);input.setAttribute("aria-expanded","false");
+ panel.setAttribute("popover","manual");
+ const move=()=>positionServicePopup(input,panel);
+ window.addEventListener("resize",move);
+ window.addEventListener("scroll",move,true);
+ window.visualViewport?.addEventListener("resize",move);
+ window.visualViewport?.addEventListener("scroll",move);
+ const dismiss=e=>{if(!panel.hidden&&e.target!==input&&!panel.contains(e.target))closeServicePopup(panel)};
+ document.addEventListener("pointerdown",dismiss,true);
+ document.addEventListener("focusin",dismiss);
+ panel.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();input.focus({preventScroll:true});closeServicePopup(panel)}});
+ input.addEventListener("click",()=>{if(panel.hidden)showServiceGroups(id==="editorServiceSku")});
  input.addEventListener("input",()=>showServiceGroups(id==="editorServiceSku"));
  input.addEventListener("focus",()=>showServiceGroups(id==="editorServiceSku"));
  input.addEventListener("keydown",e=>{if(e.key==="Escape"){input.value="";showServiceGroups(id==="editorServiceSku")}});
@@ -1019,7 +1068,7 @@ $("addRowBtn").addEventListener("click",()=>{
  refreshResult();
  status(`已添加：${exact.sku}`);
 });
-$("serviceSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();showServiceGroups();$("serviceGroups").querySelector(":scope > div button")?.focus()}});
+$("serviceSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();showServiceGroups();$("serviceGroups").querySelector("button,select")?.focus({preventScroll:true})}});
 
 function translateFormula(formula,from,to){
  return formula.replace(/(\$?[A-Z]{1,3})(\$?)(\d+)/g,(all,col,absRow,row)=>absRow==="$"?all:col+absRow+(+row+(to-from)));
@@ -1681,7 +1730,7 @@ $("editorWorkspace").addEventListener("change",event=>{
  item.qty=qty;editorRender();editorMessage("已更新 "+item.model+" 的数量，导出时生效。");
 });
 for(const type of ["Product","Service"])$("editor"+type+"Sku").addEventListener("keydown",event=>{
- if(event.key==="Enter"){event.preventDefault();if(type==="Service"){showServiceGroups(true);$("editorServiceGroups").querySelector(":scope > div button")?.focus();return}$("editorWorkspace").querySelector('[data-editor-add="'+type+'"]').click()}
+ if(event.key==="Enter"){event.preventDefault();if(type==="Service"){showServiceGroups(true);$("editorServiceGroups").querySelector("button,select")?.focus({preventScroll:true});return}$("editorWorkspace").querySelector('[data-editor-add="'+type+'"]').click()}
 });
 function editorSetXmlCell(doc,row,column,value,type="number"){
  if(!column)return;
