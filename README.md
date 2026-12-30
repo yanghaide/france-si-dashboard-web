@@ -36,7 +36,7 @@
 | [方案咨询](https://yanghai-si.pages.dev/#consultation-board) | 记录客户需求、已提供方案、跟进和待办。机会明确后可点「转为项目」，将资料带入新建项目，并保留原咨询的关联。 |
 | [KPI](https://yanghai-si.pages.dev/#kpi-board) | 查看当前周期目标和贡献。完成度按已确认且达成日期在周期内的贡献计算。相同的项目或 SI 在同项计数指标中计一次。项目赢单按规模汇总到对应指标。 |
 | [Upsell 跟进](https://yanghai-si.pages.dev/#upsell-board) | 跟踪 VC 设备、SE 耳机和 CEC 耳机的项目、产品状态与待办，登记服务 POS。展开项目或产品可查看跟进历史。 |
-| [Devis 生成器](service-devis/README.md) | 下载 MS 报价模板和价格表、匹配 PrimeCare 服务、生成 MS 和 SIP Phone 报价、追加服务、编辑已有 Devis 和查看操作日志。 |
+| [Devis 生成器](service-devis/README.md) | 下载 MS 报价模板和价格表、按型号或料号搜索 PrimeCare 和 AMS、核对主机及配件覆盖范围、生成 MS 和 SIP Phone 报价、追加服务、编辑已有 Devis 和查看操作日志。 |
 
 ## 在跟项目与关联规则
 
