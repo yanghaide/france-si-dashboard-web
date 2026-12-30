@@ -489,6 +489,7 @@ function quoteCells(item,service=false){const fob=Number(item.fob)||0,smrp=Numbe
 function quoteDisplayCells(item,service=false){const values=quoteCells(item,service);return [values[6],values[7],...values.slice(0,6)]}
 const productLabel=p=>p.sku+(p.variant==="certified"?"（有 ProAV Certification）":p.variant==="non-certified"?"（无 ProAV Certification）":"");
 function clearMatches(){
+ $("serviceSearch").value="";showServiceGroups();
  matches=[];products=[];$("resultBody").innerHTML="";$("countTag").textContent="0 项";
 }
 $("devisFile").addEventListener("change",async()=>{
@@ -539,7 +540,7 @@ function renderProducts(){
 ["clientLevel","roomCount","extraDiscount","msExchange"].forEach(id=>$(id)?.addEventListener("input",()=>{if(headerMode==="edit"){editorPricingPreview();editorRender();return}if(id==="roomCount"&&$("serviceType").value==="primecare"&&matches.some(m=>m.included)){clearMatches();status("房间数已调整，请重新匹配服务。")}renderProducts();if(matches.length)refreshResult()}));
 document.querySelectorAll("[data-quote-mode]").forEach(button=>button.addEventListener("click",()=>{if(editorActive)setEditorMode(false);$("quoteMode").value=button.dataset.quoteMode;renderProducts();if(button.dataset.quoteMode!=="service")$("productSearch").focus()}));
 $("quoteMode").addEventListener("change",renderProducts);
-function resetCombinedMatches(){if($("quoteMode").value==="both"&&matches.length){matches=[];$("resultBody").innerHTML="";$("countTag").textContent="0 项";status("产品已更新，请重新匹配服务。")}}
+function resetCombinedMatches(){ $("serviceSearch").value="";showServiceGroups();if($("quoteMode").value==="both"&&matches.length){matches=[];$("resultBody").innerHTML="";$("countTag").textContent="0 项";status("产品已更新，请重新匹配服务。")}}
 let activeProductIndex=0;
 function productCandidates(){
  const query=$("productSearch").value.trim().toLowerCase();
@@ -768,7 +769,7 @@ function refreshResult(){
  });
  renderProducts();
  const searchRows=editorCatalog("Service");
- fillServiceOptions($("serviceSearch"),$("serviceNameOptions"));
+ showServiceGroups();
  $("serviceSearch").disabled=!searchRows.length;
  $("addRowBtn").disabled=!searchRows.length;
  document.querySelectorAll(".sku-choice").forEach(el=>el.addEventListener("change",e=>{
@@ -921,19 +922,87 @@ function serviceChoices(rows,query){
  const value=query.split(" ｜ ").pop().trim();
  return serviceHits(rows,value).map(hit=>hit.x);
 }
-function fillServiceOptions(input,list){
- const query=input.value.trim(),rows=editorCatalog("Service");
- const hits=query?serviceHits(rows,query):rows.map(x=>({label:serviceLabel(x)}));
- list.innerHTML=hits.map(({label})=>{
-  const value=!query||label.toLowerCase().includes(query.toLowerCase())?label:query+" ｜ "+label;
-  return '<option value="'+escapeHtml(value)+'"></option>';
- }).join("");
+function serviceFamily(x){return x.kind+":"+x.sku.replace(/-\d\s*(?:YEAR|Y)$/i,"").trim().toLowerCase()}
+function serviceGroups(query,items,existing,term,rooms){
+ const rows=editorCatalog("Service"),key=norm(query);
+ const plan=primePlan(items,term,rooms);
+ const targets=items.filter(p=>key&&(primeKey(p).startsWith(key)||norm(p.pn)===key));
+ const narrowed=key.length>=2&&targets.length===1&&primeKey(targets[0])!==key&&!rows.some(x=>norm(x.pn)===key||norm(x.sku)===key);
+ const hits=serviceHits(rows,narrowed?primeKey(targets[0]):query);
+ const grouped=new Map();
+ for(const {x} of hits){
+  const id=serviceFamily(x);
+  if(!grouped.has(id))grouped.set(id,[]);
+  grouped.get(id).push(x);
+ }
+ // Use the planned license for an accessory even when the sheet names only its family.
+ for(const line of plan.lines){
+  if(!targets.some(p=>p===line.product||primeIncludes(line.selected,p)))continue;
+  const id=serviceFamily(line.selected);
+  if(!grouped.has(id))grouped.set(id,line.candidates.filter(x=>serviceFamily(x)===id));
+ }
+ const groups=[];
+ for(const [id,options] of grouped){
+  options.sort((a,b)=>a.term-b.term);
+  const x=preferred(options,term),prime=x.kind==="PrimeCare";
+  const host=plan.lines.find(m=>serviceFamily(m.selected)===id);
+  const active=existing.find(e=>serviceFamily(e)===id);
+  const accessory=host&&targets.find(p=>p!==host.product&&primeIncludes(host.selected,p));
+  const manual=/BYOD/i.test(x.sku);
+  const explicit=options.some(o=>[o.pn,o.sku,serviceLabel(o)].some(v=>String(v).toLowerCase()===query.toLowerCase()));
+  const other=prime&&!host&&!explicit&&(items.length>0||manual)&&!(/ProAV/i.test(x.sku)&&!manual);
+  const title=x.sku.replace(/-\d\s*(?:YEAR|Y)$/i,"").replace(/^Partner PrimeCare for /i,"PrimeCare · ").replace(/-AMS$/i," · AMS");
+  let note=prime?(manual?"BYOD 需手动核对":host?"当前主机 "+host.product.model:"适用主机 "+(x.serie||x.model)):"按产品单独购买";
+  if(accessory)note=accessory.model+" 随 "+host.product.model+" 覆盖";
+  if(prime&&!host&&!manual&&items.length)note+=" · 当前未匹配，请核对";
+  if(active)note+=" · 已添加 "+active.term+" 年，请在原行核对数量";
+  groups.push({options,x,title,note,active,rank:explicit?0:host?1:!prime?2:other||manual?4:3});
+ }
+ return groups.sort((a,b)=>a.rank-b.rank);
 }
-for(const [inputId,listId] of [["serviceSearch","serviceNameOptions"],["editorServiceSku","editorServiceOptions"]]){
- const input=$(inputId);
- const update=()=>fillServiceOptions(input,$(listId));
- input.addEventListener("input",update);
- input.addEventListener("focus",update);
+function showServiceGroups(edit=false){
+ const input=$(edit?"editorServiceSku":"serviceSearch"),panel=$(edit?"editorServiceGroups":"serviceGroups");
+ const q=input.value.trim();
+ panel.replaceChildren();panel.hidden=!q;
+ if(!q)return;
+ const current=edit?editorItems.filter(i=>!i.deleted):[];
+ const items=edit?current.filter(i=>i.type==="Product").map(i=>({model:i.catalog?.sku||i.model,pn:i.pn,qty:i.qty})):
+  $("quoteMode").value==="both"?selectedProducts.map(i=>({model:i.sku,pn:i.pn,qty:i.qty})):products;
+ const existing=edit?current.filter(i=>i.type==="Service").map(i=>i.catalog||priceRows.find(x=>x.kind!=="Product"&&x.pn&&x.pn===i.pn)).filter(Boolean):matches.map(m=>m.selected);
+ const groups=serviceGroups(q,items,existing,edit?2:+$("defaultTerm").value,+$("roomCount").value);
+ const extra=document.createElement("details");
+ let hidden=0;
+ if(!groups.length){panel.textContent="未找到服务，请核对型号或 PN。";return}
+ const covered=groups.some(g=>g.active&&g.x.kind==="PrimeCare"&&g.rank===1);
+ const hint=document.createElement("p");
+ hint.className="hint";hint.textContent=covered?"已有对应 PrimeCare，请先核对覆盖范围，避免重复购买 AMS。":groups.every(g=>g.rank===4)?"当前未匹配到适用主机。请先核对房间配置，再选择其他服务。":"按服务合并显示。选择年限后添加，配件请先核对主机。";
+ panel.append(hint);
+ groups.forEach((g,i)=>{
+  const row=document.createElement("div");
+  row.style.cssText="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 6px;border-bottom:1px solid #dce8e2";
+  row.innerHTML='<div style="flex:1 1 230px;overflow-wrap:anywhere"><strong>'+escapeHtml(g.title)+'</strong><div class="hint">'+escapeHtml(g.note)+'</div></div>';
+  if(!g.active){
+   const select=document.createElement("select");
+   select.style.width="auto";select.setAttribute("aria-label",g.title+" 年限及料号");
+   g.options.forEach(o=>select.add(new Option(o.term+" 年 · PN "+o.pn,o.pn,false,o===g.x)));
+   const button=document.createElement("button");button.type="button";button.textContent="添加";
+   button.addEventListener("click",()=>{
+    const choice=g.options[select.selectedIndex];
+    input.value=serviceLabel(choice);
+    (edit?document.querySelector('[data-editor-add="Service"]'):$("addRowBtn")).click();
+    showServiceGroups(edit);
+   });
+   row.append(select,button);
+  }
+  if(i>=4||g.rank===4){extra.append(row);hidden++}else panel.append(row);
+ });
+ if(hidden){const summary=document.createElement("summary");summary.textContent="查看其他服务（"+hidden+"）";summary.style.cssText="padding:10px;cursor:pointer;color:#15604e";extra.prepend(summary);panel.append(extra)}
+}
+for(const id of ["serviceSearch","editorServiceSku"]){
+ const input=$(id);
+ input.addEventListener("input",()=>showServiceGroups(id==="editorServiceSku"));
+ input.addEventListener("focus",()=>showServiceGroups(id==="editorServiceSku"));
+ input.addEventListener("keydown",e=>{if(e.key==="Escape"){input.value="";showServiceGroups(id==="editorServiceSku")}});
 }
 $("addRowBtn").addEventListener("click",()=>{
  const query=$("serviceSearch").value.trim();
@@ -942,6 +1011,7 @@ $("addRowBtn").addEventListener("click",()=>{
  if(choices.length>1){status("匹配到多项服务，请从列表选择具体型号和 PN。",true);return;}
  const exact=choices[0];
  if(!exact){status("未找到匹配的服务，请检查名称或 PN。",true);return;}
+ if(matches.some(m=>serviceFamily(m.selected)===serviceFamily(exact))){status("该服务已在报价中，请在原行调整数量或年限。",true);return;}
  const baseName=exact.sku.replace(/-\d\s*YEAR$/i,"").replace(/-\dYear$/i,"");
  const candidates=priceRows.filter(x=>x.kind===exact.kind&&x.sku.replace(/-\d\s*YEAR$/i,"").replace(/-\dYear$/i,"")===baseName).sort((a,b)=>a.term-b.term);
  matches.push({product:{model:baseName,pn:exact.pn,qty:1},candidates:candidates.length?candidates:[exact],selected:exact,qty:1});
@@ -949,7 +1019,7 @@ $("addRowBtn").addEventListener("click",()=>{
  refreshResult();
  status(`已添加：${exact.sku}`);
 });
-$("serviceSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();$("addRowBtn").click()}});
+$("serviceSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();showServiceGroups();$("serviceGroups").querySelector(":scope > div button")?.focus()}});
 
 function translateFormula(formula,from,to){
  return formula.replace(/(\$?[A-Z]{1,3})(\$?)(\d+)/g,(all,col,absRow,row)=>absRow==="$"?all:col+absRow+(+row+(to-from)));
@@ -1539,6 +1609,7 @@ function editorReadColumns(wb,header){
 }
 function editorCatalog(type){return priceRows.filter(x=>type==="Product"?x.kind==="Product":x.kind==="AMS"||x.kind==="PrimeCare")}
 function editorRender(){
+ showServiceGroups(true);
  const active=editorItems.filter(x=>!x.deleted);
  for(const [type,id,label] of [["Product","editorProductRows","产品"],["Service","editorServiceRows","服务"]]){
   const query=$("editor"+type+"Search").value.trim().toLowerCase();
@@ -1550,7 +1621,7 @@ function editorRender(){
 }
 for(const type of ["Product","Service"])$("editor"+type+"Search").addEventListener("input",editorRender);
 function editorRefreshSkuOptions(){
- for(const [type,id] of [["Product","editorProductOptions"],["Service","editorServiceOptions"]])
+ for(const [type,id] of [["Product","editorProductOptions"]])
   $(id).innerHTML=editorCatalog(type).map(x=>'<option value="'+escapeHtml(type==="Product"?productLabel(x):serviceLabel(x))+'"></option>').join("");
 }
 $("editorToggleBtn").addEventListener("click",()=>setEditorMode(true));
@@ -1610,7 +1681,7 @@ $("editorWorkspace").addEventListener("change",event=>{
  item.qty=qty;editorRender();editorMessage("已更新 "+item.model+" 的数量，导出时生效。");
 });
 for(const type of ["Product","Service"])$("editor"+type+"Sku").addEventListener("keydown",event=>{
- if(event.key==="Enter"){event.preventDefault();$("editorWorkspace").querySelector('[data-editor-add="'+type+'"]').click()}
+ if(event.key==="Enter"){event.preventDefault();if(type==="Service"){showServiceGroups(true);$("editorServiceGroups").querySelector(":scope > div button")?.focus();return}$("editorWorkspace").querySelector('[data-editor-add="'+type+'"]').click()}
 });
 function editorSetXmlCell(doc,row,column,value,type="number"){
  if(!column)return;
