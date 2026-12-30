@@ -18,7 +18,10 @@
 <nav class="sip-switch" aria-label="报价产品线"><a class="active" aria-current="page" href="./">MS</a><a href="./sip.html">SIP Phone</a></nav>
 <section class="panel price-context" aria-labelledby="uploadTitle">
   <div class="panel-head"><span class="panel-num">MS</span><div><h2 id="uploadTitle">当前 MS 价格表</h2><p>当前文件：<strong id="visiblePriceName">正在读取…</strong></p></div></div>
-  <a class="template-link" id="downloadDevisTemplate" href="./devis-blank-template.base64?v=20261215-qa" download="Devis_Template.xlsx">下载 Excel 模板</a>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="template-link" id="downloadDevisTemplate" href="./devis-blank-template.base64?v=20261215-qa" download="Devis_Template.xlsx">下载 Excel 模板</a>
+    <button type="button" class="template-link" id="downloadMsPrice" style="background-color:transparent;cursor:pointer" title="导出当前 MS 报价数据（Price、PrimeCare、AMS）">下载价格表</button>
+  </div>
   <div id="templateDownloadStatus" class="status" role="status" aria-live="polite"></div>
 <details hidden class="panel price-admin" aria-labelledby="priceTitle">
 <summary id="priceTitle">管理 MS 价格表</summary>
@@ -92,4 +95,4 @@
 </fieldset>
 <p class="footer">YEALINK · Service Devis Generator</p>
 </main>
-<script src="./service-devis.js?v=20261230-primecare-coverage"></script></body></html>
+<script src="./service-devis.js?v=20261230-price-download"></script></body></html>
