@@ -766,11 +766,9 @@ function refreshResult(){
    <td>${money(0)}</td><td>0%</td><td>${money(m.selected.fob)}</td><td>${money(cost)}</td><td>${marginInput(m,i,cost,price)}</td><td>${customerMargin(m.selected)}</td>`;
   body.appendChild(tr);
  });
- // Native datalist filters the combined SKU and PN.
  renderProducts();
- const searchType=$("serviceType").value;
- const searchRows=priceRows.filter(x=>x.kind===(searchType==="ams"?"AMS":"PrimeCare"));
- $("serviceNameOptions").innerHTML=searchRows.map(x=>`<option value="${escapeHtml(serviceLabel(x))}"></option>`).join("");
+ const searchRows=editorCatalog("Service");
+ fillServiceOptions($("serviceSearch"),$("serviceNameOptions"));
  $("serviceSearch").disabled=!searchRows.length;
  $("addRowBtn").disabled=!searchRows.length;
  document.querySelectorAll(".sku-choice").forEach(el=>el.addEventListener("change",e=>{
@@ -891,22 +889,61 @@ $("scanBtn").addEventListener("click",async()=>{
  }catch(e){status(e.message||String(e),true)}
 });
 function serviceLabel(x){return x.pn ? x.sku+" · PN "+x.pn : x.sku}
-function serviceChoices(rows,query){
- const q=query.trim().toLowerCase();
- if(!q)return [];
+const searchAmsModels=new Map(SERVICE_CATALOG.ams.map(x=>[norm(x.sku),x.models]));
+function serviceHits(rows,query){
+ const raw=query.trim(),q=raw.toLowerCase(),key=norm(raw);
+ if(!raw)return [];
  const exact=rows.filter(x=>[serviceLabel(x),x.sku,x.pn].some(v=>String(v??"").toLowerCase()===q));
- return exact.length?exact:rows.filter(x=>serviceLabel(x).toLowerCase().includes(q));
+ if(exact.length)return exact.map(x=>({x,label:serviceLabel(x),score:0}));
+ const products=priceRows.filter(p=>p.kind==="Product"&&key&&(norm(p.pn)===key||primeKey({model:p.sku}).startsWith(key)));
+ const models=[...new Set(products.map(p=>String(p.sku).replace(/[（(][^()（）]*ProAV[^()（）]*[）)]/gi,"").trim()))];
+ if(key&&!models.length&&!/^\d+$/.test(key))models.push(raw);
+ const hits=[];
+ for(const x of rows){
+  const ams=x.kind==="AMS",byod=/BYOD/i.test(x.sku);
+  const serie=x.serie||x.model||"";
+  const list=ams?[x.model,...(searchAmsModels.get(norm(x.sku))||[])]:String(x.includedModels??(byod?x.model:legacyPrimeModels[x.model])??"").split(/[,，;；、+|\n/]/);
+  const tokens=list.filter(Boolean).map(v=>String(v).trim());
+  const direct=models.find(m=>ams?tokens.some(v=>norm(v)===norm(m)):!byod&&primecareSeriesMatches(m,serie));
+  const accessory=!ams&&models.find(m=>tokens.some(v=>norm(v)===norm(m))||(norm(m)!=="CS10D"&&primeIncludes(x,{model:m})));
+  const prefix=key&&tokens.find(v=>norm(v).startsWith(key));
+  const model=direct||accessory||prefix;
+  const name=serviceLabel(x).toLowerCase();
+  if(!model&&!name.includes(q)&&!(key&&norm(x.sku).includes(key)&&key.length>=4)&&!(key&&!ams&&norm(serie).startsWith(key)))continue;
+  const reason=direct?(ams?"AMS":"主机"):byod?"BYOD 手动核对":model&&!ams?"配件 · "+(serie.length<=22?serie:"需配套主机"):"";
+  const label=model?[model,reason,serviceLabel(x)].filter(Boolean).join(" ｜ "):serviceLabel(x);
+  const score=/ProAV/i.test(x.sku)&&accessory?0:direct?0:accessory||prefix?(byod?4:tokens.some(v=>norm(v)===norm(model))?1:3):5;
+  hits.push({x,label,score});
+ }
+ return hits.sort((a,b)=>a.score-b.score||(a.x.term-(a.x.kind==="PrimeCare"?1:0))-(b.x.term-(b.x.kind==="PrimeCare"?1:0))||b.x.kind.localeCompare(a.x.kind)||a.x.sku.localeCompare(b.x.sku));
+}
+function serviceChoices(rows,query){
+ const value=query.split(" ｜ ").pop().trim();
+ return serviceHits(rows,value).map(hit=>hit.x);
+}
+function fillServiceOptions(input,list){
+ const query=input.value.trim(),rows=editorCatalog("Service");
+ const hits=query?serviceHits(rows,query):rows.map(x=>({label:serviceLabel(x)}));
+ list.innerHTML=hits.map(({label})=>{
+  const value=!query||label.toLowerCase().includes(query.toLowerCase())?label:query+" ｜ "+label;
+  return '<option value="'+escapeHtml(value)+'"></option>';
+ }).join("");
+}
+for(const [inputId,listId] of [["serviceSearch","serviceNameOptions"],["editorServiceSku","editorServiceOptions"]]){
+ const input=$(inputId);
+ const update=()=>fillServiceOptions(input,$(listId));
+ input.addEventListener("input",update);
+ input.addEventListener("focus",update);
 }
 $("addRowBtn").addEventListener("click",()=>{
  const query=$("serviceSearch").value.trim();
- if(!query){status("请输入服务名称或 PN。",true);return;}
- const kind=$("serviceType").value==="ams"?"AMS":"PrimeCare";
- const choices=serviceChoices(priceRows.filter(x=>x.kind===kind),query);
+ if(!query){status("请输入产品型号、服务名称或 PN。",true);return;}
+ const choices=serviceChoices(editorCatalog("Service"),query);
  if(choices.length>1){status("匹配到多项服务，请从列表选择具体型号和 PN。",true);return;}
  const exact=choices[0];
  if(!exact){status("未找到匹配的服务，请检查名称或 PN。",true);return;}
  const baseName=exact.sku.replace(/-\d\s*YEAR$/i,"").replace(/-\dYear$/i,"");
- const candidates=priceRows.filter(x=>x.kind===kind&&x.sku.replace(/-\d\s*YEAR$/i,"").replace(/-\dYear$/i,"")===baseName).sort((a,b)=>a.term-b.term);
+ const candidates=priceRows.filter(x=>x.kind===exact.kind&&x.sku.replace(/-\d\s*YEAR$/i,"").replace(/-\dYear$/i,"")===baseName).sort((a,b)=>a.term-b.term);
  matches.push({product:{model:baseName,pn:exact.pn,qty:1},candidates:candidates.length?candidates:[exact],selected:exact,qty:1});
  $("serviceSearch").value="";
  refreshResult();
@@ -1557,7 +1594,7 @@ $("editorWorkspace").addEventListener("click",event=>{
   const catalog=editorCatalog(type),needle=sku.toLowerCase();
   const exact=catalog.filter(x=>(type==="Product"?productLabel(x):serviceLabel(x)).toLowerCase()===needle);
   const options=exact.length?exact:catalog.filter(x=>x.sku.toLowerCase()===needle||String(x.pn||"").toLowerCase()===needle);
-  const candidates=options.length?options:catalog.filter(x=>x.sku.toLowerCase().includes(needle)||String(x.pn||"").toLowerCase().includes(needle));
+  const candidates=type==="Service"?serviceChoices(catalog,sku):options.length?options:catalog.filter(x=>x.sku.toLowerCase().includes(needle)||String(x.pn||"").toLowerCase().includes(needle));
   if(candidates.length>1)throw new Error("匹配到多个型号或认证版本，请选择完整型号。");
   const found=candidates[0];
   if(!found)throw new Error("当前价格表中没有找到该 SKU，请核对名称或先更新价格表。");
