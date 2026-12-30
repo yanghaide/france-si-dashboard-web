@@ -410,11 +410,11 @@ function readPriceSheet(ws,kind){
  const rows=[];let currentSerie="",currentPrimeModels="";
  for(let r=hr+1;r<=ws.rowCount;r++){
   const row=ws.getRow(r),sku=cellVal(row.getCell(cSku));
-  if(kind==="PrimeCare"&&cModel){const value=cellVal(row.getCell(cModel));if(value!==null&&value!==undefined&&String(value).trim())currentSerie=String(value).trim();}
+  if(kind==="PrimeCare"&&cModel){const value=cellVal(row.getCell(cModel));if(value!==null&&value!==undefined&&String(value).trim()){const next=String(value).trim();if(next!==currentSerie)currentPrimeModels="";currentSerie=next;}}
   if(kind==="PrimeCare"&&cPrimeModels){const value=cellVal(row.getCell(cPrimeModels));if(value!==null&&value!==undefined&&String(value).trim())currentPrimeModels=String(value).trim();}
   if(!sku)continue;
   const match=String(sku).match(/-(\d)\s*(?:YEAR|Y)$/i);if(!match)continue;
-  rows.push({...(findCol("reseller margin")&&typeof cellVal(row.getCell(findCol("reseller margin")))==="number"?{resellerMargin:cellVal(row.getCell(findCol("reseller margin")))}:{}),sku:String(sku).trim(),pn:String(cellVal(row.getCell(cPn))??""),fob:num(cellVal(row.getCell(cFob))),smrp:num(cellVal(row.getCell(cSmrp))),msrp:num(cellVal(row.getCell(cMsrp))),model:kind==="PrimeCare"&&/single package with peripherals/i.test(currentSerie)?currentPrimeModels||currentSerie:kind==="PrimeCare"?currentSerie:String(cellVal(row.getCell(cModel))??""),term:+match[1],kind});
+  rows.push({...(findCol("reseller margin")&&typeof cellVal(row.getCell(findCol("reseller margin")))==="number"?{resellerMargin:cellVal(row.getCell(findCol("reseller margin")))}:{}),sku:String(sku).trim(),pn:String(cellVal(row.getCell(cPn))??""),fob:num(cellVal(row.getCell(cFob))),smrp:num(cellVal(row.getCell(cSmrp))),msrp:num(cellVal(row.getCell(cMsrp))),...(kind==="PrimeCare"?{serie:currentSerie,includedModels:currentPrimeModels}:{}),model:kind==="PrimeCare"&&/single package with peripherals/i.test(currentSerie)?currentPrimeModels||currentSerie:kind==="PrimeCare"?currentSerie:String(cellVal(row.getCell(cModel))??""),term:+match[1],kind});
  }
  return rows;
 }
@@ -465,7 +465,7 @@ function eligibleCandidates(product,type){
    return allowed.some(m=>norm(m)===norm(product.model));
   }).sort((a,b)=>a.term-b.term);
  }
- return priceRows.filter(x=>{if(x.kind!=="PrimeCare")return false;const catalog=catalogFor("primecare",x.sku);return primecareSeriesMatches(product.model,x.model)||(/single package with peripherals/i.test(x.model)&&hostEligible(product.model,catalog?.hostModels));})
+ return priceRows.filter(x=>{if(x.kind!=="PrimeCare")return false;const catalog=catalogFor("primecare",x.sku);if(/BYOD/i.test(x.sku)&&catalog?.hostModels?.length&&!hostEligible(product.model,catalog.hostModels))return false;return primecareSeriesMatches(product.model,x.model)||(/single package with peripherals/i.test(x.model)&&hostEligible(product.model,catalog?.hostModels));})
   .sort((a,b)=>a.term-b.term||a.sku.localeCompare(b.sku));
 }
 function preferred(list,term){return list.find(x=>Number(x.term)===Number(term))||list[0]}
@@ -779,12 +779,26 @@ function refreshResult(){
 }
 function runMatch(){
  const term=+$("defaultTerm").value;
- matches=products.map(p=>makeMatch(p,term)).filter(Boolean);
+ const found=products.map(p=>makeMatch(p,term));
+ const covered=[];
+ if($("serviceType").value==="primecare"){
+  // Only retained hosts can cover other products. Keep ambiguous cycles for review.
+  const hosts=found.filter(m=>m?.selected.includedModels);
+  const covers=(m,p)=>m.product!==p&&norm(m.product.model)!==norm(p.model)&&
+   m.selected.includedModels.split(/[,，;；\/、+\n|]+/).some(v=>norm(v)&&norm(v)===norm(String(p.model).replace(/\s*[（(][^()（）]*ProAV[^()（）]*[）)]\s*$/i,"")));
+  const roots=hosts.filter(m=>!hosts.some(h=>covers(h,m.product)));
+  products.forEach((p,i)=>{
+   const host=roots.find(h=>covers(h,p));
+   if(host){covered.push(p.model+"（已含在 "+host.product.model+"）");found[i]=null;}
+  });
+ }
+ matches=found.filter(Boolean);
+ const note=covered.length?"已包含，不另计费："+covered.join("、")+"。":"";
  refreshResult();
- const no=products.length-matches.length;
+ const no=products.length-matches.length-covered.length;
  const changed=matches.filter(m=>Number(m.selected.term)!==term);
- if(changed.length){status("以下型号缺少所选年限，请核对已选替代服务："+changed.map(m=>m.product.model+" → "+m.selected.sku).join("、")+"。另有 "+no+" 项未匹配。",true);return}
- status(`匹配完成：读取 ${products.length} 个产品；匹配到 ${matches.length} 项${$("serviceType").value==="primecare"?" PrimeCare":" AMS"} 服务；未匹配 ${no} 项。可逐行调整年限，也可手动搜索添加服务。`);
+ if(changed.length){status(note+"以下型号缺少所选年限，请核对已选替代服务："+changed.map(m=>m.product.model+" → "+m.selected.sku).join("、")+"。另有 "+no+" 项未匹配。",true);return}
+ status(note+`匹配完成：读取 ${products.length} 个产品；匹配到 ${matches.length} 项${$("serviceType").value==="primecare"?" PrimeCare":" AMS"} 服务；未匹配 ${no} 项。可逐行调整年限，也可手动搜索添加服务。`);
 }
 $("serviceType").addEventListener("change",()=>{
  $("defaultTerm").innerHTML=($("serviceType").value==="ams"?[1,2,3]:[2,3,4,5]).map(n=>`<option value="${n}">${n} 年</option>`).join("");
