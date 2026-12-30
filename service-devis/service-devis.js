@@ -923,6 +923,19 @@ function serviceChoices(rows,query){
  return serviceHits(rows,value).map(hit=>hit.x);
 }
 function serviceFamily(x){return x.kind+":"+x.sku.replace(/-\d\s*(?:YEAR|Y)$/i,"").trim().toLowerCase()}
+function serviceCondition(x,compact=false){
+ if(x.kind==="AMS")return "适用型号 "+(x.model||x.sku.replace(/-AMS.*$/i,""));
+ if(/BYOD/i.test(x.sku))return "仅限 BYOD 外设，不含 MCore 套件";
+ const serie=String(x.serie||x.model||"").trim().replace(/^MVC S90\/960\//i,"MVC S90/MVC960/");
+ if(compact&&/MVC/i.test(x.sku)&&serie){
+  const short=serie.replace(/MVC(\d+)\/ZVC\1/g,"MVC/ZVC $1").replace(/MVC S90\/MVC\/ZVC 960\/ZVC S90/,"MVC/ZVC S90、960").replace(/ series/gi,"");
+  return short+(/Extra Large/i.test(x.sku)?" 或 MVC 配 AVHub／多摄像头":"（无 AVHub、非多摄）");
+ }
+ const base=serie?"适用主机 "+serie:"请核对价格表 Serie";
+ if(/MVC.*Extra Large/i.test(x.sku))return base+"，或 MVC 配 AVHub／多摄像头";
+ if(/MVC/i.test(x.sku))return base+"（配 AVHub／多摄像头选 Extra Large）";
+ return base;
+}
 function serviceGroups(query,items,existing,term,rooms){
  const rows=editorCatalog("Service"),key=norm(query);
  const plan=primePlan(items,term,rooms);
@@ -952,7 +965,7 @@ function serviceGroups(query,items,existing,term,rooms){
   const explicit=options.some(o=>[o.pn,o.sku,serviceLabel(o)].some(v=>String(v).toLowerCase()===query.toLowerCase()));
   const other=prime&&!host&&!explicit&&(items.length>0||manual)&&!(/ProAV/i.test(x.sku)&&!manual);
   const title=x.sku.replace(/-\d\s*(?:YEAR|Y)$/i,"").replace(/^Partner PrimeCare for /i,"PrimeCare · ").replace(/-AMS$/i," · AMS");
-  let note=prime?(manual?"BYOD 需手动核对":host?"当前主机 "+host.product.model:"适用主机 "+(x.serie||x.model)):"按产品单独购买";
+  let note=prime?(host?"当前主机 "+host.product.model:serviceCondition(x)):"按产品单独购买";
   if(accessory)note=accessory.model+" 随 "+host.product.model+" 覆盖";
   if(prime&&!host&&!manual&&items.length)note+=" · 当前未匹配，请核对";
   if(active)note+=" · 已添加 "+active.term+" 年，请在原行核对数量";
@@ -1019,7 +1032,7 @@ function showServiceGroups(edit=false){
    });
    row.append(select,button);
   }
-  if(i>=2||g.rank===4)extra.push({row,title:g.title});else panel.append(row);
+  if(i>=2||g.rank===4)extra.push({row,title:g.title.replace("Mediumn","Medium")+" ｜ "+serviceCondition(g.x,true)+(g.active?" · 已添加":"")});else panel.append(row);
  });
  if(extra.length){
   const picker=document.createElement("select"),preview=document.createElement("div");
