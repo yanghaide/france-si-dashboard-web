@@ -410,11 +410,11 @@ function readPriceSheet(ws,kind){
  const rows=[];let currentSerie="",currentPrimeModels="";
  for(let r=hr+1;r<=ws.rowCount;r++){
   const row=ws.getRow(r),sku=cellVal(row.getCell(cSku));
-  if(kind==="PrimeCare"&&cModel){const value=cellVal(row.getCell(cModel));if(value!==null&&value!==undefined&&String(value).trim())currentSerie=String(value).trim();}
+  if(kind==="PrimeCare"&&cModel){const value=cellVal(row.getCell(cModel));if(value!==null&&value!==undefined&&String(value).trim()){const next=String(value).trim();if(next!==currentSerie)currentPrimeModels="";currentSerie=next;}}
   if(kind==="PrimeCare"&&cPrimeModels){const value=cellVal(row.getCell(cPrimeModels));if(value!==null&&value!==undefined&&String(value).trim())currentPrimeModels=String(value).trim();}
   if(!sku)continue;
   const match=String(sku).match(/-(\d)\s*(?:YEAR|Y)$/i);if(!match)continue;
-  rows.push({...(findCol("reseller margin")&&typeof cellVal(row.getCell(findCol("reseller margin")))==="number"?{resellerMargin:cellVal(row.getCell(findCol("reseller margin")))}:{}),sku:String(sku).trim(),pn:String(cellVal(row.getCell(cPn))??""),fob:num(cellVal(row.getCell(cFob))),smrp:num(cellVal(row.getCell(cSmrp))),msrp:num(cellVal(row.getCell(cMsrp))),model:kind==="PrimeCare"&&/single package with peripherals/i.test(currentSerie)?currentPrimeModels||currentSerie:kind==="PrimeCare"?currentSerie:String(cellVal(row.getCell(cModel))??""),term:+match[1],kind});
+  rows.push({...(findCol("reseller margin")&&typeof cellVal(row.getCell(findCol("reseller margin")))==="number"?{resellerMargin:cellVal(row.getCell(findCol("reseller margin")))}:{}),sku:String(sku).trim(),pn:String(cellVal(row.getCell(cPn))??""),fob:num(cellVal(row.getCell(cFob))),smrp:num(cellVal(row.getCell(cSmrp))),msrp:num(cellVal(row.getCell(cMsrp))),...(kind==="PrimeCare"?{serie:currentSerie,includedModels:currentPrimeModels}:{}),model:kind==="PrimeCare"&&/single package with peripherals/i.test(currentSerie)?currentPrimeModels||currentSerie:kind==="PrimeCare"?currentSerie:String(cellVal(row.getCell(cModel))??""),term:+match[1],kind});
  }
  return rows;
 }
@@ -465,7 +465,9 @@ function eligibleCandidates(product,type){
    return allowed.some(m=>norm(m)===norm(product.model));
   }).sort((a,b)=>a.term-b.term);
  }
- return priceRows.filter(x=>{if(x.kind!=="PrimeCare")return false;const catalog=catalogFor("primecare",x.sku);return primecareSeriesMatches(product.model,x.model)||(/single package with peripherals/i.test(x.model)&&hostEligible(product.model,catalog?.hostModels));})
+ // BYOD packages require manual selection, even when Model lists the accessory.
+ return priceRows.filter(x=>x.kind==="PrimeCare"&&!/BYOD/i.test(x.sku)&&
+  primecareSeriesMatches(product.model,x.serie||x.model))
   .sort((a,b)=>a.term-b.term||a.sku.localeCompare(b.sku));
 }
 function preferred(list,term){return list.find(x=>Number(x.term)===Number(term))||list[0]}
@@ -534,7 +536,7 @@ function renderProducts(){
  $("exportBtn").disabled=mode==="service"?!matches.length:!selectedProducts.length;
  if(mode!=="service"&&selectedProducts.length)$("resultPanel").classList.remove("hide");
 }
-["clientLevel","roomCount","extraDiscount","msExchange"].forEach(id=>$(id)?.addEventListener("input",()=>{if(headerMode==="edit"){editorPricingPreview();editorRender();return}renderProducts();if(matches.length)refreshResult()}));
+["clientLevel","roomCount","extraDiscount","msExchange"].forEach(id=>$(id)?.addEventListener("input",()=>{if(headerMode==="edit"){editorPricingPreview();editorRender();return}if(id==="roomCount"&&$("serviceType").value==="primecare"&&matches.some(m=>m.included)){clearMatches();status("房间数已调整，请重新匹配服务。")}renderProducts();if(matches.length)refreshResult()}));
 document.querySelectorAll("[data-quote-mode]").forEach(button=>button.addEventListener("click",()=>{if(editorActive)setEditorMode(false);$("quoteMode").value=button.dataset.quoteMode;renderProducts();if(button.dataset.quoteMode!=="service")$("productSearch").focus()}));
 $("quoteMode").addEventListener("change",renderProducts);
 function resetCombinedMatches(){if($("quoteMode").value==="both"&&matches.length){matches=[];$("resultBody").innerHTML="";$("countTag").textContent="0 项";status("产品已更新，请重新匹配服务。")}}
@@ -756,7 +758,7 @@ function refreshResult(){
   const cost=m.selected.fob/msRate(imported||null),price=Number(m.selected.smrp);
   const q=marginState(m,cost,price);
   const tr=document.createElement("tr");
-  tr.innerHTML=`<td class="quote-action"><button type="button" class="remove-row" data-i="${i}" style="background:#b83b36;padding:7px 10px">删除</button></td><td>${escapeHtml(m.product.model)}</td>
+  tr.innerHTML=`<td class="quote-action"><button type="button" class="remove-row" data-i="${i}" style="background:#b83b36;padding:7px 10px">删除</button></td><td>${escapeHtml(m.product.model)}${m.included?.length?"<br><small>已含："+escapeHtml(m.included.join("、"))+"</small>":""}</td>
    <td><select class="sku-choice" data-i="${i}" title="${escapeHtml(m.selected.sku)}">${skuOptions(m)}</select></td>
    <td class="service-pn">${escapeHtml(m.selected.pn)}</td>
    <td><input class="service-qty" data-i="${i}" type="number" min="1" step="1" value="${m.qty}"></td><td data-discount>${percent(1-q.price/price)}</td><td data-sale>${money(q.price)}</td>
@@ -777,20 +779,95 @@ function refreshResult(){
  document.querySelectorAll(".service-qty").forEach(el=>el.addEventListener("change",e=>{const m=matches[+e.target.dataset.i];m.qty=Math.max(1,Math.floor(num(e.target.value)||1));e.target.value=m.qty;refreshResult()}));
  document.querySelectorAll(".remove-row").forEach(el=>el.addEventListener("click",e=>{matches.splice(+e.target.dataset.i,1);refreshResult()}));
 }
+// 20261112 Partner PrimeCare, columns I/J. Older uploads retained only Serie.
+const legacyPrimeModels={
+ "Single package with peripherals": "UVC34/UVC40/UVC84/UVC85/UVC86/SmartVision 40/SmartVision 80/AVHUB/UVC30/Roomcast/WPP20/WPP30/PA20/VCM34/VCM35/VCM36-W/VCM38/CPW65/CPW90/CP50/MSpeaker II/MSpeaker Pro/RoomSensor/RoomCast/VCR20/BYOD-BOX/Room Panel/Room Panel Plus/CM20/CS10/Room Panel E2/Room Panel Plus E2",
+ "A30/A50 series": "WPP20/WPP30/VCH51/VCM34/VCM35/VCM36-W/VCM38/CPW90/CTP18/VCR11/VCR20/Room Panel/Room Panel Plus/CM20/CS10/PA20/Room Panel E2/Room Panel Plus E2",
+ "A10/A20/A25/DeskVision A24/A40 series": "WPP30/PA20/VCH51/VCM35/VCM36-W/VCM38/CTP25/VCR11/Room Panel/Room Panel Plus/CM20/CS10/Room Panel E2/Room Panel Plus E2",
+ "MeetingBoard 86/86 Pro": "WPP20/WPP30/VCH51/VCM35/VCM36-W/CTP18/CTP25/MB-CAM-6X/12X/MCore OPS/Room Panel/Room Panel Plus/CM20/CS10/PA20/Room Panel E2/Room Panel Plus E2",
+ "MeetingBoard 65/65 Pro/75 Pro": "WPP20/WPP30/VCH51/VCM35/VCM36-W/CTP18/CTP25/MB-CAM-6X/12X/MCore OPS/Room Panel/Room Panel Plus/CM20/CS10/PA20/Room Panel E2/Room Panel Plus E2",
+ "MeetingDisplay 75/86 / MB75C-EDLA": "PA20/WPP30/RoomCast E2/Mspeaker II/MB-Remote / VCH51 series",
+ "MeetingDisplay 55/65 / MB65C-A02 / MB65C-EDLA": "PA20/WPP30/RoomCast E2/Mspeaker II/MB-Remote / VCH51 series",
+ "MVC S90/960/ZVC960/ZVC S90/MVC940/ZVC940/MVC S98": "Mcore Pro/MCore 4/ MTouch Plus/Mtouch E2/SmartVision 80/UVC86/Avhub/UVC30/PA20/WPP30/VCM35/VCM36-W/CPW65/MSpeaker II/MSpeaker Pro/Mtouch E2/Mtouch Plus EXT/RoomSensor/VCR20/MVC-BYOD-Extender/Room Panel/Room Panel Plus/CM20/CS10/Room Panel E2/Room Panel Plus E2/RCH40/Mshare/RoomCast",
+ "MVC860/ZVC860/MVC S80 series": "Mcore Pro/MCore 4/ MTouch Plus/Mtouch E2/SmartVision 80/UVC86/UVC30/PA20/WPP30/VCM35/VCM36-W/CPW65/MSpeaker II/MSpeaker Pro/Mtouch E2/Mtouch Plus EXT/RoomSensor/VCR20/MVC-BYOD-Extender/Room Panel/Room Panel Plus/CM20/CS10/Room Panel E2/Room Panel Plus E2/RCH40/Mshare/RoomCast",
+ "MVC640/ZVC640/MVC660/MVC840/ZVC840/MVC S50 series": "Mcore Pro/MCore 4/ MTouch Plus/Mtouch E2/A50/UVC86/UVC84/UVC30/PA20/WPP30/VCM35/VCM36-W/CPW65/MSpeaker II/MSpeaker Pro/Mtouch E2/Mtouch Plus EXT/RoomSensor/VCR20/MVC-BYOD-Extender/Room Panel/Room Panel Plus/CM20/CS10/Room Panel E2/Room Panel Plus E2/RCH40/Mshare/RoomCast",
+ "MVC320/MVC340/MVC400/MVC S40 series": "Mcore Pro/MCore 4/ MTouch Plus/Mtouch E2/Smartvision 40/UVC34/UVC40 E2/UVC30/WPP20/WPP30/VCR20/MVC-BYOD-Extender/Room Panel/Room Panel Plus/VCM34/VCM38/CPW90/Mtouch Plus/CM20/CS10/PA20/Mtower/Room Panel E2/Room Panel Plus E2/Roomsensor/RCH40/Mshare/RoomCast",
+ "AP08": "CM50/CS10-D/AVBridge/DE300/EN300/CT200/CT300/RCH40 E2/RCH80/RCH240/YPS20"
+};
+function primeKey(p){
+ return norm(String(p.model).replace(/[（(][^()（）]*ProAV[^()（）]*[）)]/gi,""));
+}
+function primeIncludes(row,p){
+ const key=primeKey(p);
+ const list=row.includedModels??legacyPrimeModels[row.model]??"";
+ const tokens=new Set(list.split(/[,，;；、+|\n/]+/).map(v=>norm(v.replace(/series$/i,""))));
+ if(!key)return false;
+ if(tokens.has(key))return true;
+ if(key==="MBCAM12X"&&tokens.has("MBCAM6X")&&tokens.has("12X"))return true;
+ if(key==="RCH40E2"&&tokens.has("RCH40"))return true;
+ if(key==="CS10D"&&tokens.has("CS10"))return true;
+ // Binding notes: extra-large example includes UVC84, MVC supports MTouch II.
+ return (key==="UVC84"&&/Extra Large/i.test(row.sku))||
+  (key==="MTOUCHII"&&/MVC/i.test(row.sku));
+}
+function primePlan(items,term,rooms){
+ const qty=p=>Math.max(1,Number(p.qty)||1);
+ const systems=items.filter(p=>/^(MVC|ZVC)S?\d/.test(primeKey(p)));
+ const cameras=items.filter(p=>/^(UVC\d|SMARTVISION\d)/.test(primeKey(p))).reduce((n,p)=>n+qty(p),0);
+ const special=systems.length&&(cameras>1||items.some(p=>primeKey(p)==="AVHUB"));
+ const shared=rooms>1||systems.reduce((n,p)=>n+qty(p),0)>1;
+ const warnings=[],pending=[],lines=[];
+ if(shared)warnings.push("多会议室请分房核对配件归属及授权数量");
+ const hosts=items.map(product=>{
+  let candidates=eligibleCandidates(product,"primecare");
+  if(special&&systems.includes(product)){
+   if(!shared)candidates=priceRows.filter(x=>x.kind==="PrimeCare"&&/MVC.*Extra Large/i.test(x.sku)).sort((a,b)=>a.term-b.term);
+   else if(!candidates.some(x=>/Extra Large/i.test(x.sku))){
+    warnings.push("请分房确认 AVHub／多摄像头的 Extra Large 授权");candidates=[];
+   }
+  }
+  if(!candidates.length)return null;
+  const selected=preferred(candidates,term);
+  return {product,candidates,selected,qty:qty(product),included:[]};
+ }).filter(Boolean);
+ const rank=m=>/ProAV/i.test(m.selected.sku)?0:/MVC/i.test(m.selected.sku)?1:2;
+ hosts.sort((a,b)=>rank(a)-rank(b));
+ const label=p=>p.model+(qty(p)>1?" × "+qty(p):"");
+ for(const h of hosts){
+  const parent=!shared&&lines.find(m=>primeIncludes(m.selected,h.product));
+  if(parent)parent.included.push(label(h.product));
+  else lines.push(h);
+ }
+ const main=new Set(hosts.map(h=>h.product));
+ for(const p of items){
+  if(main.has(p))continue;
+  const owner=lines.find(m=>primeIncludes(m.selected,p));
+  if(owner)owner.included.push(label(p));
+  else pending.push(label(p));
+ }
+ if(pending.length)warnings.push("未匹配，请人工核对（BYOD 需手动添加）："+pending.join("、"));
+ return {lines,warnings};
+}
 function runMatch(){
  const term=+$("defaultTerm").value;
- matches=products.map(p=>makeMatch(p,term)).filter(Boolean);
+ let warnings=[];
+ if($("serviceType").value==="primecare"){
+  const plan=primePlan(products,term,+$("roomCount").value);
+  matches=plan.lines;warnings=plan.warnings;
+ }else{
+  matches=products.map(p=>makeMatch(p,term)).filter(Boolean);
+  if(products.length>matches.length)warnings.push("未匹配 "+(products.length-matches.length)+" 项");
+ }
  refreshResult();
- const no=products.length-matches.length;
  const changed=matches.filter(m=>Number(m.selected.term)!==term);
- if(changed.length){status("以下型号缺少所选年限，请核对已选替代服务："+changed.map(m=>m.product.model+" → "+m.selected.sku).join("、")+"。另有 "+no+" 项未匹配。",true);return}
- status(`匹配完成：读取 ${products.length} 个产品；匹配到 ${matches.length} 项${$("serviceType").value==="primecare"?" PrimeCare":" AMS"} 服务；未匹配 ${no} 项。可逐行调整年限，也可手动搜索添加服务。`);
+ if(changed.length)warnings.push("请核对替代年限："+changed.map(m=>m.product.model+" → "+m.selected.sku).join("、"));
+ status("读取 "+products.length+" 个产品，匹配到 "+matches.length+" 项服务。"+warnings.join("。"),!!warnings.length);
 }
 $("serviceType").addEventListener("change",()=>{
  $("defaultTerm").innerHTML=($("serviceType").value==="ams"?[1,2,3]:[2,3,4,5]).map(n=>`<option value="${n}">${n} 年</option>`).join("");
- $("termHint").textContent=$("serviceType").value==="ams"?"AMS 根据 Devis 产品型号自动匹配，可逐行调整 1/2/3 年。":"PrimeCare 按价格表 Serie 与产品型号自动匹配，可调整 2/3/4/5 年；也可手动添加。";
+ $("termHint").textContent=$("serviceType").value==="ams"?"AMS 根据 Devis 产品型号自动匹配，可逐行调整 1/2/3 年。":"PrimeCare 按 Serie 匹配主机，按 Model 核对已含配件。多会议室请分房核对，BYOD 手动添加。";
  $("primecareByodHint").hidden=$("quoteMode").value==="product"||$("serviceType").value!=="primecare";
- $("scanBtn").textContent=$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis，手动添加 PrimeCare";
+ $("scanBtn").textContent=$("serviceType").value==="ams"?"读取 Devis 并匹配服务":"读取 Devis 并匹配 PrimeCare";
  clearMatches();$("resultPanel").classList.add("hide");renderProducts();
 });
 $("scanBtn").addEventListener("click",async()=>{
