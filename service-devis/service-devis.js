@@ -1861,6 +1861,57 @@ $("editorExportBtn").addEventListener("click",async()=>{
 $("productResetBtn").addEventListener("click",()=>{selectedProducts=[];matches=[];$("productSearch").value="";$("resultPanel").classList.add("hide");renderProducts();status("");});
 $("resetBtn").addEventListener("click",()=>{importHeader("service",null);devisWb=null;priceWb=null;devisFileBuffer=null;products=[];devisDataRows=[];serviceTemplateRow=0;matches=[];selectedProducts=[];$("devisFile").value="";$("serviceSearch").value="";$("resultPanel").classList.add("hide");status("")});
 
+function msPriceWorkbook(rows){
+ const wb=new ExcelJS.Workbook();
+ for(const [kind,name] of [["Product","Price"],["PrimeCare","PrimeCare"],["AMS","AMS"]]){
+  const items=rows.filter(x=>x.kind===kind);
+  if(!items.length)continue;
+  const ws=wb.addWorksheet(name,{views:[{state:"frozen",ySplit:1,xSplit:1}]});
+  const product=kind==="Product",prime=kind==="PrimeCare";
+  const headers=[product?"Model":"Name of "+name,product?"Part Number":"PN",product?"FOB":"FOB(USD)","SMRP(EURO)","MSRP/List Price(EURO)",product?"SMRP Margin":"Reseller Margin",...(product?["Type"]:prime?["Serie","Model","Years"]:["Model","Years"])];
+  ws.addRow(headers);
+  for(const x of items){
+   const type=x.variant==="certified"?"ProAV Certification":x.variant==="non-certified"?"ProAV Non-Certification":"Standard";
+   const byod=/BYOD/i.test(x.sku);
+   const serie=x.serie||(byod?"Single package with peripherals":x.model);
+   const models=x.includedModels??(byod?x.model:legacyPrimeModels[x.model])??"";
+   const row=ws.addRow([x.sku,String(x.pn??""),x.fob,x.smrp,x.msrp,product?x.smrpMargin:x.resellerMargin,...(product?[type]:prime?[serie,models,x.term]:[x.model,x.term])]);
+   row.height=prime?Math.max(36,16*Math.ceil(String(models).length/48)):30;
+   row.eachCell(cell=>{
+    cell.alignment={vertical:"middle",wrapText:true};
+    if(row.number%2===0)cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFEAF5F0"}};
+   });
+  }
+  ws.columns.forEach((col,i)=>{
+   col.width=[product?36:54,20,16,18,26,20,prime?38:34,prime?68:12,12][i];
+   if(i>=2&&i<=4)col.numFmt='#,##0.00';
+   if(i===5)col.numFmt="0.00%";
+  });
+  const head=ws.getRow(1);head.height=26;
+  head.eachCell(c=>{c.font={bold:true,color:{argb:"FFFFFFFF"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF126652"}};c.alignment={vertical:"middle"}});
+  ws.autoFilter={from:{row:1,column:1},to:{row:ws.rowCount,column:headers.length}};
+ }
+ return wb;
+}
+$("downloadMsPrice")?.addEventListener("click",async event=>{
+ const button=event.currentTarget,notice=$("templateDownloadStatus");
+ button.disabled=true;notice.textContent="正在生成最新 MS 价格表…";
+ try{
+  const data=await ownerRequest();
+  if(!data.filename||!data.rows?.length)throw new Error("暂无可下载的 MS 价格表。");
+  await loadLibrary("exceljs");
+  const wb=msPriceWorkbook(data.rows);
+  const bytes=await wb.xlsx.writeBuffer();
+  const url=URL.createObjectURL(new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  const a=document.createElement("a");
+  a.href=url;a.download=data.filename.replace(/\.[^.]+$/,"")+"_报价数据.xlsx";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  notice.textContent="价格表下载已开始（"+wb.worksheets.map(ws=>ws.name+" "+(ws.rowCount-1)+" 项").join("、")+"）。";
+ }catch(error){notice.textContent=error.message||String(error)}
+ finally{button.disabled=false}
+});
+
 $("downloadDevisTemplate").addEventListener("click",async event=>{
  event.preventDefault();
  const link=event.currentTarget,notice=$("templateDownloadStatus");
